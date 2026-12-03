@@ -118,3 +118,15 @@ def test_rookie_is_first_nfl_season():
     assert "rookie" in labels(years_exp=0)
     assert "rookie" not in labels(years_exp=1)
     assert "rookie" not in labels(years_exp=None)
+
+
+def test_underperforming_trails_his_projection_rank():
+    played = [(w, 10.0, None) for w in range(1, 7)]
+    assert "underperforming" in labels(ppg_rank=20, ros_rank=5, weekly=played)
+    assert "underperforming" in labels(ppg_rank=30, ros_rank=24, weekly=played)
+    assert "underperforming" not in labels(ppg_rank=40, ros_rank=25, weekly=played)  # not projected to matter
+    assert "underperforming" not in labels(ppg_rank=10, ros_rank=5, weekly=played)  # gap under 6
+    assert "underperforming" not in labels(ppg_rank=20, ros_rank=None, weekly=played)  # out of season
+    assert "underperforming" not in labels(ppg_rank=20, ros_rank=5, weekly=played[:5])  # too few games
+    assert "underperforming" not in labels(pos="K", ppg_rank=20, ros_rank=1, weekly=played)
+    assert "outperforming" not in labels(ppg_rank=20, ros_rank=5, weekly=played)
