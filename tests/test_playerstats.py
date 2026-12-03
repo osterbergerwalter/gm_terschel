@@ -81,3 +81,17 @@ def test_dart_throw_rules(state):
     assert is_dart_throw("y", state, values, pct)
     assert not is_dart_throw("o", state, values, pct)
     assert not is_dart_throw("s2", state, values, pct)
+
+
+def test_usage_percentiles_within_position(state):
+    from dynasty.playerstats import SeasonStats, usage_percentiles
+
+    rbs = [p.id for p in state.players.values() if p.pos == "RB"][:4]
+    qb = next(p.id for p in state.players.values() if p.pos == "QB")
+    mk = lambda gp, car: SeasonStats(gp, 10.0, 0.5, car, 2.0, [])  # noqa: E731
+    stats = {rbs[0]: mk(5, 10), rbs[1]: mk(5, 15), rbs[2]: mk(5, 20), rbs[3]: mk(2, 50), qb: mk(5, 30)}
+    pct = usage_percentiles(stats, state)
+    assert pct[rbs[2]]["carries_pg"] == pytest.approx(250 / 3)
+    assert pct[rbs[0]]["carries_pg"] == pytest.approx(50 / 3)
+    assert pct[rbs[3]] == {"snap_share": None, "carries_pg": None, "targets_pg": None}
+    assert pct[qb]["carries_pg"] == 50.0  # alone at QB

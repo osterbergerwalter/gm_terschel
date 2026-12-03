@@ -77,6 +77,31 @@ def _pct(values: list[int], x: int) -> float:
     return 100.0 * (below + 0.5 * equal) / len(values)
 
 
+USAGE_KEYS = ("snap_share", "carries_pg", "targets_pg")
+
+
+def usage_percentiles(stats: dict[str, SeasonStats], state: LeagueState,
+                      min_gp: int = 3) -> dict[str, dict[str, float | None]]:
+    """Percentile (0–100) of snap share, carries/g and targets/g within position,
+    among players with at least `min_gp` games; others get None."""
+    pools: dict[tuple[str, str], list[float]] = {}
+    for pid, st in stats.items():
+        if st.gp >= min_gp and pid in state.players:
+            for k in USAGE_KEYS:
+                if getattr(st, k) is not None:
+                    pools.setdefault((state.players[pid].pos, k), []).append(getattr(st, k))
+    out = {}
+    for pid, st in stats.items():
+        row = dict.fromkeys(USAGE_KEYS)
+        if st.gp >= min_gp and pid in state.players:
+            for k in USAGE_KEYS:
+                x = getattr(st, k)
+                if x is not None:
+                    row[k] = _pct(pools[(state.players[pid].pos, k)], x)
+        out[pid] = row
+    return out
+
+
 def physical_percentiles(raw_players: dict[str, dict]) -> dict[str, tuple[float | None, float | None]]:
     """(height pct, weight pct) within position among active players; None when unknown."""
     from dynasty.league import _int
