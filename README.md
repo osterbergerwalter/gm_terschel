@@ -30,4 +30,6 @@ size percentiles, games-missed history, value trend) and a live trade panel
 Test fixtures are real Sleeper API responses with team names, usernames and
 ids replaced by placeholders.
 
+**How to use it:** [docs/USAGE.md](docs/USAGE.md). **What's next:** [docs/ROADMAP.md](docs/ROADMAP.md).
+
 Design: `docs/superpowers/specs/`. Plan: `docs/superpowers/plans/`.

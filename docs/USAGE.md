@@ -1,0 +1,143 @@
+# How to use dynasty-model
+
+Tools for a Sleeper **dynasty** league: see how a trade changes your title
+odds this season and your long-term dynasty value, and build fair trades in a
+browser workspace.
+
+Everything runs on your own computer. League data is downloaded from Sleeper
+and FantasyCalc and cached in `data/cache/`, which is never committed.
+
+## 1. One-time setup
+
+1. Install [uv](https://docs.astral.sh/uv/) (it installs Python and the
+   project's packages for you).
+2. Clone the repo and open a terminal in it.
+3. Tell the tool which league and team are yours. Add these two lines to
+   `~/.zshrc` (or `~/.bashrc`), then open a new terminal:
+
+   ```bash
+   export DYNASTY_LEAGUE_ID=<your Sleeper league id>
+   export DYNASTY_TEAM=<your roster id, team name or Sleeper username>
+   ```
+
+   The league id is the number in your league's Sleeper URL
+   (`sleeper.com/leagues/<id>/...`). You can also pass `--league` and
+   `--team` on any command instead.
+
+The first run downloads everything and takes about 20 seconds. After that,
+cached data makes it fast. Add `--refresh` (or click **Refresh** in the
+workspace) after trades, waiver moves or a new week of games.
+
+## 2. The trade workspace (recommended)
+
+```bash
+uv run dynasty web
+```
+
+This opens http://127.0.0.1:8765/ in your browser. Stop it with Ctrl+C.
+Options: `--port 9000`, `--no-open` (don't open a browser tab), `--refresh`.
+
+### Pick a mode (top bar)
+
+- **Win-now**: ranks players and judges trades by this season (rest-of-season
+  points, title odds). Use it when you're contending.
+- **Long-term**: ranks and judges by dynasty value and age.
+
+### Find targets (left: player board)
+
+- Search by player, NFL team or position, or filter by position, league team
+  and max age.
+- **Dart throws**: young (24 or under), cheap (bottom half of value at the
+  position) players with a bigger frame (height or weight at the 60th
+  percentile or above for the position).
+- **Hide mine** hides your own players.
+- Click a column header to sort. Your own players have a coloured edge.
+
+### Look closer (profile drawer)
+
+Click a player's name to see:
+
+- This season: points per game and positional rank, rest-of-season
+  projection, snap share, carries and targets per game, and a weekly
+  actual-vs-projected chart.
+- Schedule: rest-of-year and playoff-weeks difficulty (1 = hardest of 32), and
+  the bye week if it's still ahead.
+- Career outlook: dynasty value, 30-day trend, and where the player sits on
+  his position's age curve.
+- Physical profile: height and weight percentiles at his position.
+- Injury history: games played in each of the last 3 seasons and current
+  injury status. Sleeper has no injury log, so this counts games, not injuries.
+
+### Build a trade (right: trade panel)
+
+1. Click **+ get** on another team's player, or pick a partner under
+   **Trading with**. Click **+ give** on your own players. Add picks from the
+   two dropdowns. Remove anything with ✕.
+2. The panel updates about a second after each change:
+   - **Recommendation**, decided in this order:
+     - **Pass**: the deal doesn't help you. In Win-now that means less than
+       +1 point of title odds. In Long-term it means no value gained, or
+       getting more than 2 years older on average.
+     - **Propose**: it helps you and it's fair (values within 10%).
+     - **Counter**: it helps you but you're overpaying. It shows what to ask
+       them to add.
+     - **Lopsided**: it helps you but they're overpaying. It shows what to
+       add on your side to keep it fair.
+   - **Fairness bar**: total value each side gives, with the ±10% fair band.
+   - **Call-outs**: things that could change the negotiation: tough
+     schedule, overlapping byes with your starters, a player who wouldn't
+     start for you, injury history, value trending up or down (buy low or
+     sell high), and positions where the partner is thin.
+   - **This season**: title odds, playoff odds and projected starter points
+     per week, before and after, for both teams.
+
+Adding a player from a third team asks before switching partners, because a
+trade is always between you and one other team.
+
+**Offseason:** once the regular season is over, odds, rest-of-season
+projections and schedule call-outs show "unavailable". Win-now mode then uses
+last season's points per game, and says so.
+
+## 3. Terminal commands
+
+Playoff and title odds for every team:
+
+```bash
+uv run dynasty odds
+```
+
+How a trade changes both teams' odds and dynasty value:
+
+```bash
+uv run dynasty trade --give "2028 1st" --get "Some Player" --with 11
+```
+
+- `--give` and `--get` can be repeated. They take player names or picks such
+  as `"2028 1st"` or `"2027 3rd (7)"` (the number is the original owner's
+  roster id). If a name matches more than one player, the tool asks which one
+  you mean.
+- `--with` is the other team: roster id, team name or owner.
+- `--sims` sets the number of simulated seasons (default 10,000; the web
+  workspace uses 3,000 per change for speed).
+
+## 4. How the numbers work
+
+- **Odds**: a Monte Carlo simulation of the rest of the season, using
+  Sleeper's weekly projections, your league's scoring, the best lineup each
+  week, your league's playoff seeding (division winners first) and the
+  bracket. Before and after use the same random draws, so the difference
+  comes from the trade, not from noise.
+- **Value**: FantasyCalc dynasty values (superflex, 12 teams, PPR) for players
+  and picks. Picks are split into early, mid and late tiers.
+- **Fair** means the two sides' values are within 10% of the larger side.
+
+## 5. Development
+
+```bash
+uv run pytest -q
+```
+
+Test fixtures are real Sleeper responses with team names, usernames and ids
+replaced by placeholders. Keep it that way: the repo is public. Designs are
+in `docs/superpowers/specs/`, plans in `docs/superpowers/plans/`, and next
+steps in [ROADMAP.md](ROADMAP.md).

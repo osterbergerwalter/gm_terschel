@@ -1,0 +1,83 @@
+# Roadmap: proposed next steps
+
+Status as of 2026-12-02. Nothing here is started; each item is a proposal to
+discuss before building. Bigger items get their own design and plan in
+`docs/superpowers/`, as the first two milestones did.
+
+## Done so far
+
+- **Trade evaluator (CLI):** `dynasty odds` and `dynasty trade`. Monte Carlo
+  playoff and title odds with the league's scoring and seeding, next to the
+  change in FantasyCalc dynasty value.
+- **Trade workspace, milestone 1 (web):** `dynasty web`. Player board, profile
+  drawer, live trade panel with fairness, recommendation, call-outs and odds.
+  See [USAGE.md](USAGE.md).
+
+## Next up
+
+### 1. Trade workspace milestone 2: alternatives
+Already designed (see `specs/2026-12-02-trade-workspace-design.md`); it needs a plan.
+
+- **Similar players** in the profile drawer: up to 5 players on other teams at
+  the same position, closest by value, rest-of-season points per game and
+  age, each with **+ get**. Answers "if not him, who else?"
+- **Suggested packages** in the trade panel: for the players you want, list
+  up to 5 fair packages (1–3 of your assets within 10% of their value). In
+  Win-now, your top starters are left out. Packages are ranked by title-odds
+  change (Win-now) or value and age (Long-term), and each loads with one click.
+
+### 2. Polish from the milestone 1 review
+These are small fixes, best done together in one pass:
+
+- **Playoff-weeks schedule call-out:** flag a player whose weeks 15–17
+  opponents are among the hardest, not only his rest-of-season schedule. This
+  matters most for a contender.
+- **Counter suggestions** can also suggest removing one of your own assets,
+  not only asking them to add.
+- Make the fairness bar and the recommendation agree when both sides are
+  worth 0.
+- Clearer errors: duplicate assets, a pick owned by a third team, a failed
+  Refresh (show "couldn't reach Sleeper" instead of a 500 error).
+- Drop trade assets that moved teams after a Refresh.
+- Label the injury section "games missed", and stop saying "by projection"
+  in the offseason.
+- Reject unknown mode values. Base the "thin at a position" cutoff on the
+  league's team count, not a fixed 12.
+- Hardening for the local server: only answer requests addressed to
+  localhost, add an integrity hash to the chart library (or bundle it), and
+  escape every field shown on the page.
+- Tests: tighten the fair-trade test, and add workspace tests for get-only
+  trades, players with no games, and 0-vs-0 trades.
+
+## Ideas for the offseason
+
+Not designed yet. Roughly in order of how much they'd help a contender in
+a dynasty league:
+
+1. **Rookie draft helper.** Rank incoming rookies by FantasyCalc value plus
+   draft capital and size, apply the dart-throw lens, and show what each of
+   your picks is likely to land.
+2. **Second value source.** Show KeepTradeCut (or another market) next to
+   FantasyCalc and flag big disagreements, since those are where trades get
+   made.
+3. **Roster window view.** Your team's value and age by position over the next
+   3 seasons, to see when the contending window closes and what to buy or
+   sell ahead of it.
+4. **Back-tests.** Replay past league trades: did the tool's recommendation
+   match how they turned out? This calibrates the +1 point title-odds bar and
+   the 10% fairness band. (One worked example is in `backtests/`.)
+5. **Athletic testing.** Add 40 time, size and RAS-style scores to the
+   physical profile once there's a reliable free source.
+6. **Free agents and waivers.** Add unrostered players to the board, with an
+   in-season "best pickup for my lineup" list.
+7. **Notifications.** A weekly note on market movers among your players and
+   targets (value trend at or past ±5%).
+
+## Ground rules that carry forward
+
+- The repo is public. No league id, team names, usernames or ids are
+  committed. Fixtures stay anonymized, and league settings come from
+  environment variables.
+- Aim for fair deals: the tool never presents a lopsided deal in your favour
+  as a good one.
+- Every recommendation shows its reason.
