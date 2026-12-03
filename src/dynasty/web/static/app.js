@@ -284,7 +284,7 @@ function rememberPick(a) {
 }
 const pickNote = (id) => {
   const i = S.pickInfo[id];
-  return i && i.note ? ` <span class="muted"${i.blend ? ` title="${esc(i.blend)}"` : ""}>${esc(i.note)}</span>` : "";
+  return i && i.note ? ` <span class="muted" style="white-space:nowrap"${i.blend ? ` title="${esc(i.blend)}"` : ""}>${esc(i.note)}</span>` : "";
 };
 
 function fillPickSelect(sel, picks, placeholder) {
