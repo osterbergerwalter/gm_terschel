@@ -39,13 +39,20 @@ def _smallest_fix(fair: Fairness, assets: list[tuple[str, float]], to_get: bool)
     return None
 
 
+PICK_DISCOUNT_NOTE = " (picks counted 10% less per year until they're drafted)"
+
+
 def _benefit(mode: str, title_delta: float | None, value_delta: float, age_delta: float | None,
-             ppg_delta: float | None) -> tuple[bool, str]:
-    """Does this deal help the owner in the chosen mode? Returns (good, why)."""
+             ppg_delta: float | None, picks_discounted: bool = False) -> tuple[bool, str]:
+    """Does this deal help the owner in the chosen mode? Returns (good, why). In Long-term, value_delta
+    counts picks at their discounted (judged) value; picks_discounted says so in the reason."""
     if mode == "longterm":
         younger = age_delta is None or age_delta <= LONGTERM_MAX_AGE_GAIN
+        note = PICK_DISCOUNT_NOTE if picks_discounted else ""
         if value_delta > 0 and younger:
-            return True, f"gains {value_delta:,.0f} dynasty value without getting older"
+            return True, f"gains {value_delta:,.0f} dynasty value without getting older{note}"
+        if value_delta <= 0 and picks_discounted:
+            return False, f"it loses dynasty value for a long-term build{note}"
         if value_delta <= 0:
             return False, "it loses dynasty value for a long-term build"
         return False, f"it adds {age_delta:.1f} years of age for a long-term build"
@@ -60,9 +67,9 @@ def _benefit(mode: str, title_delta: float | None, value_delta: float, age_delta
 
 def recommend(fair: Fairness, mode: str, title_delta: float | None, value_delta: float,
               age_delta: float | None, balancing_assets: list[tuple[str, float]],
-              ppg_delta: float | None = None) -> Recommendation:
+              ppg_delta: float | None = None, picks_discounted: bool = False) -> Recommendation:
     """Helpfulness to the owner comes first; fairness only shapes how a helpful deal is pitched."""
-    good, why = _benefit(mode, title_delta, value_delta, age_delta, ppg_delta)
+    good, why = _benefit(mode, title_delta, value_delta, age_delta, ppg_delta, picks_discounted)
     pct = f"{abs(fair.diff):.0%}"
     if not good:
         return Recommendation("pass", f"Doesn't help you: {why}.")

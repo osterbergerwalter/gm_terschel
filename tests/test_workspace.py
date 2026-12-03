@@ -352,8 +352,10 @@ def test_loaded_offers_match_evaluation(workspace):
         for pkg in workspace.offers([target], 11, mode=mode)["packages"]:
             ev = workspace.evaluate([a["id"] for a in pkg["give"]], [target], 11, mode=mode)
             assert ev["recommendation"]["verdict"] == "propose"
-            if mode == "longterm":
-                assert ev["value_delta"] == pytest.approx(pkg["benefit"])
+            if mode == "longterm":  # the finder ranks by the owner's judged value (picks discounted)
+                g = [workspace._asset(a["id"], workspace.my_team) for a in pkg["give"]]
+                r = [workspace._asset(target, 11)]
+                assert workspace._judged_delta(g, r) == pytest.approx(pkg["benefit"])
             else:
                 me = ev["odds"]["me"]
                 assert me["after"]["title"] - me["before"]["title"] == pytest.approx(pkg["benefit"])
@@ -420,6 +422,55 @@ def test_league_map_views(workspace):
         assert t["starter_ppg"] > 0 and t["starters_value"] >= 0 and t["bench_value"] >= 0
         assert t["age"] is None or 20 < t["age"] < 40
         assert set(t["by_pos"]) == {"QB", "RB", "WR", "TE", "Other", "Picks"}
-        assert abs(sum(t["by_pos"].values()) - roster_value(t["id"], workspace.state, workspace.values)) < 1e-6
+        assert abs(sum(t["by_pos"].values()) - roster_value(t["id"], workspace.state, workspace.values,
+                                                                     workspace.pick_odds)) < 1e-6
         assert t["by_pos"]["Picks"] >= 0 and t["by_pos"]["Other"] >= 0
     assert m["ppg_label"]
+
+
+def test_pick_odds_follow_simulation(workspace):
+    ws = workspace
+    for rid in ws.state.teams:
+        assert ws.pick_odds[rid] == ws.base_odds[rid].draft_slots
+    items = [p for p in ws.picks(5) if p["id"].startswith("2027-")]
+    assert items and all(p["note"] and p["blend"] for p in items)
+    assert all(p["note"] is None for p in ws.picks(5) if p["id"].startswith("2029-"))
+
+
+def test_pick_values_use_odds(workspace):
+    from dynasty.values import pick_value
+
+    ws = workspace
+    pk = next(pk for pk in ws.state.picks[5] if pk.season == 2027)
+    item = next(p for p in ws.picks(5) if p["id"] == f"2027-{pk.round}-{pk.original_roster_id}")
+    assert item["value"] == pick_value(pk, ws.values, ws.state, ws.pick_odds)[0]
+
+
+def test_longterm_far_pick_is_pass_but_fairness_unchanged(workspace):
+    from dynasty.insights import fairness
+    from dynasty.workspace import pick_id
+
+    ws = workspace
+    found = None
+    for partner in ws.state.teams:
+        if partner == 5:
+            continue
+        for pk in ws.state.picks[partner]:
+            if pk.season != 2029:
+                continue
+            pv = ws._asset_value(pk)
+            for pid in ws.state.teams[5].players:
+                v = ws.values.get(pid, 0.0)
+                if pid in ws.state.players and v < pv and v > pv * 0.729 and fairness(v, pv).fair:
+                    found = (partner, pk, pid, v, pv)
+                    break
+            if found:
+                break
+        if found:
+            break
+    assert found, "fixture has no player that fits"
+    partner, pk, pid, v, pv = found
+    r = ws.evaluate([pid], [pick_id(pk)], partner, mode="longterm")
+    assert r["fairness"] == vars(fairness(v, pv))
+    assert r["value_delta"] == pytest.approx(pv - v)
+    assert r["recommendation"]["verdict"] == "pass"

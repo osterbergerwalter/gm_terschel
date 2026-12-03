@@ -66,3 +66,14 @@ def league_teams(league_id: str, user_id: str | None, client: Client) -> list[di
         out.append({"roster_id": r["roster_id"], "name": name,
                     "mine": bool(user_id) and r.get("owner_id") == user_id})
     return out
+
+
+NONPLAYOFF_ORDERS = ("record", "points")
+NONPLAYOFF_ENV = "DYNASTY_NONPLAYOFF_ORDER"
+
+
+def nonplayoff_order(league_id: str) -> str:
+    """How non-playoff teams are ordered in the rookie draft: env, else the saved per-league choice, else
+    "record". Unknown values fall back to "record"."""
+    rule = os.environ.get(NONPLAYOFF_ENV) or (load_settings().get("nonplayoff_order") or {}).get(str(league_id))
+    return rule if rule in NONPLAYOFF_ORDERS else "record"

@@ -153,3 +153,11 @@ def test_share_lines_are_neutral():
     assert share_line(True, ["a"]) in ABE_LINES["share_fair"]
     assert share_line(False, ["a"]) in ABE_LINES["share_uneven"]
     assert not any(" you" in s.lower() for s in ABE_LINES["share_fair"] + ABE_LINES["share_uneven"])
+
+
+def test_benefit_reason_mentions_discount():
+    from dynasty.insights import _benefit
+
+    good, why = _benefit("longterm", None, 300, 0, None, picks_discounted=True)
+    assert good and why.endswith("(picks counted 10% less per year until they're drafted)")
+    assert "picks counted" not in _benefit("longterm", None, 300, 0, None)[1]
