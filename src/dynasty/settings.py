@@ -75,5 +75,9 @@ NONPLAYOFF_ENV = "DYNASTY_NONPLAYOFF_ORDER"
 def nonplayoff_order(league_id: str) -> str:
     """How non-playoff teams are ordered in the rookie draft: env, else the saved per-league choice, else
     "record". Unknown values fall back to "record"."""
-    rule = os.environ.get(NONPLAYOFF_ENV) or (load_settings().get("nonplayoff_order") or {}).get(str(league_id))
+    env = os.environ.get(NONPLAYOFF_ENV)
+    if env in NONPLAYOFF_ORDERS:
+        return env
+    saved = load_settings().get("nonplayoff_order")
+    rule = saved.get(str(league_id)) if isinstance(saved, dict) else None
     return rule if rule in NONPLAYOFF_ORDERS else "record"

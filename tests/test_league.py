@@ -103,3 +103,14 @@ def test_load_bracket(fake_client):
 
     fake_client.routes[f"{SLEEPER}/league/{LEAGUE_ID}/winners_bracket"] = {"oops": 1}
     assert load_bracket(LEAGUE_ID, fake_client) == []
+
+
+def test_load_bracket_failure_is_empty():
+    from dynasty.client import DataError
+    from dynasty.league import load_bracket
+
+    class Broken:
+        def get_json(self, url, max_age_s=3600):
+            raise DataError("couldn't reach Sleeper")
+
+    assert load_bracket(LEAGUE_ID, Broken()) == []

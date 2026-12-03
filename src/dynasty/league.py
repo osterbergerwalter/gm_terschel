@@ -175,8 +175,12 @@ def load_league_state(league_id: str, client: Client) -> LeagueState:
 
 
 def load_bracket(league_id: str, client: Client) -> list[dict]:
-    """Sleeper's winners bracket ([] before it exists or on an unexpected shape)."""
-    data = client.get_json(f"{SLEEPER}/league/{league_id}/winners_bracket")
+    """Sleeper's winners bracket ([] before it exists, on an unexpected shape, or if Sleeper can't be
+    reached: picks then fall back to standings tiers instead of the page failing to load)."""
+    try:
+        data = client.get_json(f"{SLEEPER}/league/{league_id}/winners_bracket")
+    except DataError:
+        return []
     return data if isinstance(data, list) else []
 
 

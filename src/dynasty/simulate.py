@@ -119,7 +119,10 @@ def simulate(state: LeagueState, proj: dict[int, dict[str, float]], sd: dict[str
         champ = play(top, other, w3)
         titles[champ] += 1
 
-        # Draft slots: non-playoff teams first, then playoff teams by the round they went out in.
+        # Draft slots: non-playoff teams first, then playoff teams by the round they went out in. The bracket
+        # above is a 6-team one, so other playoff sizes get no slots (picks fall back to standings tiers).
+        if state.playoff_teams != 6:
+            continue
         out_round = {rids[x]: 1 for x in (c[3], c[4], c[2], c[5]) if x not in (r1a, r1b)}
         out_round |= {rids[x]: 2 for x in (c[0], r1a, c[1], r1b) if x not in (f1, f2)}
         out_round[rids[other if champ == top else top]] = 3
@@ -132,6 +135,6 @@ def simulate(state: LeagueState, proj: dict[int, dict[str, float]], sd: dict[str
 
     return {
         r: Odds(playoffs=made[col[r]] / n, title=titles[col[r]] / n, proj_ppw=proj_total[col[r]] / len(weeks),
-                draft_slots=tuple(float(x) for x in slots[col[r]] / n))
+                draft_slots=tuple(float(x) for x in slots[col[r]] / n) if state.playoff_teams == 6 else ())
         for r in rids
     }

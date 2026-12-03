@@ -71,3 +71,10 @@ def test_nonplayoff_rule_changes_order(state, proj):
     a = simulate(state, proj, {k: 0.0 for k in SD}, n=50)
     b = simulate(state, proj, {k: 0.0 for k in SD}, n=50, nonplayoff_rule="points")
     assert {r: o.draft_slots for r, o in a.items()} != {r: o.draft_slots for r, o in b.items()}
+
+
+def test_no_draft_slots_unless_six_team_bracket(state, proj):
+    from dataclasses import replace
+
+    odds = simulate(replace(state, playoff_teams=4), proj, SD, n=50)
+    assert all(o.draft_slots == () for o in odds.values())
