@@ -25,6 +25,16 @@ class Odds:
     proj_ppw: float
 
 
+def in_season(state: LeagueState) -> bool:
+    """True while the regular season or the first playoff week is still ahead."""
+    return state.current_week <= state.playoff_start and state.last_scored_week < state.playoff_start
+
+
+def remaining_weeks(state: LeagueState) -> list[int]:
+    reg = sorted(w for w in state.schedule if w > state.last_scored_week)
+    return reg + list(range(state.playoff_start, state.playoff_start + N_PLAYOFF_WEEKS))
+
+
 def _starters(state: LeagueState, rid: int, week_proj: dict[str, float]) -> list[str]:
     team = state.teams[rid]
     cands = [
@@ -46,11 +56,11 @@ def simulate(state: LeagueState, proj: dict[int, dict[str, float]], sd: dict[str
     v1 handles the regular season and a not-yet-started bracket; once the playoffs
     are under way it raises SeasonOver.
     """
-    if state.current_week > state.playoff_start or state.last_scored_week >= state.playoff_start:
+    if not in_season(state):
         raise SeasonOver(f"week {state.current_week}: playoffs under way or season over")
-    reg_weeks = sorted(w for w in state.schedule if w > state.last_scored_week)
-    po_weeks = list(range(state.playoff_start, state.playoff_start + N_PLAYOFF_WEEKS))
-    weeks = reg_weeks + po_weeks
+    weeks = remaining_weeks(state)
+    reg_weeks = [w for w in weeks if w < state.playoff_start]
+    po_weeks = [w for w in weeks if w >= state.playoff_start]
     missing = [w for w in weeks if w not in proj]
     if missing:
         raise SeasonOver(f"no projections for weeks {missing}")

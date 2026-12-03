@@ -1,0 +1,161 @@
+"""Terminal commands: `dynasty odds` and `dynasty trade`."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import typer
+from rich.console import Console
+from rich.table import Table
+
+from dynasty.client import Client, DataError
+from dynasty.league import LeagueState, load_league_state
+from dynasty.lineup import optimal_lineup
+from dynasty.projections import fit_residual_sd, last_season_ppg, weekly_projections
+from dynasty.simulate import Odds, SeasonOver, in_season, remaining_weeks, simulate
+from dynasty.trade import AmbiguousName, Trade, apply_trade, find_team, parse_asset
+from dynasty.values import SOURCE, load_values, pick_value, roster_value
+
+DEFAULT_LEAGUE = "100000000000000000"
+DEFAULT_TEAM = "5"
+SEEDING_NOTE = "Seeding: 4 division winners (by wins, then points for), then 2 wildcards."
+
+app = typer.Typer(add_completion=False, no_args_is_help=True, help="Dynasty trade evaluator for a Sleeper league.")
+console = Console()
+
+
+def make_client(refresh: bool) -> Client:
+    return Client(cache_dir=Path("data/cache"), refresh=refresh)
+
+
+def _run_sim(state: LeagueState, client, sims: int, base: LeagueState | None = None):
+    """Projections + variance are computed from `base` (the real league) so before/after share draws."""
+    base = base or state
+    weeks = remaining_weeks(base)
+    proj = weekly_projections(base, weeks, client)
+    sd = fit_residual_sd(base, list(range(1, base.last_scored_week + 1)), client)
+    return proj, sd
+
+
+def _pct(x: float) -> str:
+    return f"{x:.1%}"
+
+
+def _signed_pct(x: float) -> str:
+    return f"{x * 100:+.1f}%"
+
+
+@app.command()
+def odds(league: str = typer.Option(DEFAULT_LEAGUE, help="Sleeper league id"),
+         sims: int = typer.Option(10_000, help="Number of simulated seasons"),
+         refresh: bool = typer.Option(False, help="Ignore cached data")):
+    """Playoff and title odds for every team."""
+    client = make_client(refresh)
+    state = load_league_state(league, client)
+    if not in_season(state):
+        console.print("The season's playoffs are under way or over; odds are unavailable.")
+        raise typer.Exit(0)
+    proj, sd = _run_sim(state, client, sims)
+    result = simulate(state, proj, sd, n=sims)
+    table = Table(title=f"Odds after week {state.last_scored_week} ({sims:,} simulations)")
+    for c in ("Team", "Record", "Playoffs", "Title", "Proj pts/wk"):
+        table.add_column(c, justify="left" if c == "Team" else "right")
+    for rid, o in sorted(result.items(), key=lambda kv: (-kv[1].title, -kv[1].playoffs)):
+        t = state.teams[rid]
+        table.add_row(t.name, f"{t.wins:g}-{t.losses}", _pct(o.playoffs), _pct(o.title), f"{o.proj_ppw:.1f}")
+    console.print(table)
+    console.print(SEEDING_NOTE)
+
+
+def _parse_all(texts: list[str], owner: int, state: LeagueState):
+    out = []
+    for text in texts:
+        try:
+            out.append(parse_asset(text, owner, state))
+        except AmbiguousName as e:
+            if not e.candidates:
+                console.print(f"[red]No player like '{text}' on {state.teams[owner].name}.[/red]")
+                raise typer.Exit(1)
+            for i, name in enumerate(e.candidates, 1):
+                console.print(f"  {i}. {name}")
+            choice = typer.prompt(f"Which player did you mean by '{text}'?", type=int)
+            out.append(parse_asset(e.candidates[choice - 1], owner, state))
+        except ValueError as e:
+            console.print(f"[red]{e}[/red]")
+            raise typer.Exit(1)
+    return out
+
+
+def _starter_ppg(state: LeagueState, rid: int, ppg: dict[str, float]) -> float:
+    team = state.teams[rid]
+    cands = [(p, state.players[p].pos, ppg.get(p, 0.0)) for p in team.players if p in state.players]
+    return sum(ppg.get(p, 0.0) for p in optimal_lineup(cands, state.slots) if p)
+
+
+@app.command()
+def trade(give: list[str] = typer.Option([], "--give", help="Asset you give (player name or pick like '2028 1st' or '2027 3rd (7)')"),
+          get: list[str] = typer.Option([], "--get", help="Asset you get"),
+          with_: str = typer.Option(..., "--with", help="Other team: roster id, team name or owner"),
+          team: str = typer.Option(DEFAULT_TEAM, help="Your team"),
+          league: str = typer.Option(DEFAULT_LEAGUE, help="Sleeper league id"),
+          sims: int = typer.Option(10_000, help="Number of simulated seasons"),
+          refresh: bool = typer.Option(False, help="Ignore cached data")):
+    """How a trade changes both teams' odds and dynasty value."""
+    client = make_client(refresh)
+    state = load_league_state(league, client)
+    try:
+        me, other = find_team(team, state), find_team(with_, state)
+    except ValueError as e:
+        console.print(f"[red]{e}[/red]")
+        raise typer.Exit(1)
+    deal = Trade(me, other, _parse_all(give, me, state), _parse_all(get, other, state))
+    after = apply_trade(state, deal)
+
+    values = load_values(client)
+    for pk in [a for a in deal.a_gives + deal.b_gives if not isinstance(a, str)]:
+        _, warning = pick_value(pk, values, state)
+        if warning:
+            console.print(f"[yellow]{warning}[/yellow]")
+
+    rows: dict[int, list[tuple[str, str, str, str]]] = {me: [], other: []}
+    if in_season(state):
+        proj, sd = _run_sim(state, client, sims)
+        before_o, after_o = simulate(state, proj, sd, n=sims), simulate(after, proj, sd, n=sims)
+        for rid in rows:
+            b, a = before_o[rid], after_o[rid]
+            rows[rid] += [
+                ("Playoff odds", _pct(b.playoffs), _pct(a.playoffs), _signed_pct(a.playoffs - b.playoffs)),
+                ("Title odds", _pct(b.title), _pct(a.title), _signed_pct(a.title - b.title)),
+                ("Proj pts/wk (start)", f"{b.proj_ppw:.1f}", f"{a.proj_ppw:.1f}", f"{a.proj_ppw - b.proj_ppw:+.1f}"),
+            ]
+        footer = f"{sims:,} simulations · {SEEDING_NOTE}"
+    else:
+        ppg = last_season_ppg(state, client)
+        for rid in rows:
+            b, a = _starter_ppg(state, rid, ppg), _starter_ppg(after, rid, ppg)
+            rows[rid] += [
+                ("Playoff odds", "unavailable", "unavailable", ""),
+                ("Title odds", "unavailable", "unavailable", ""),
+                ("Pts/game (last season, starters)", f"{b:.1f}", f"{a:.1f}", f"{a - b:+.1f}"),
+            ]
+        footer = "Offseason: title odds need next season's projections, which aren't available yet."
+    for rid in rows:
+        b, a = roster_value(rid, state, values), roster_value(rid, after, values)
+        rows[rid].append(("Dynasty value", f"{b:,.0f}", f"{a:,.0f}", f"{a - b:+,.0f}"))
+
+    for rid, lines in rows.items():
+        table = Table(title=state.teams[rid].name)
+        for c in ("", "Before", "After", "Change"):
+            table.add_column(c, justify="left" if not c else "right")
+        for line in lines:
+            table.add_row(*line)
+        console.print(table)
+    console.print(f"{footer}\nValues: {SOURCE}")
+
+
+def main():  # pragma: no cover
+    try:
+        app()
+    except DataError as e:
+        console.print(f"[red]Data problem: {e}[/red]")
+        raise SystemExit(1)
