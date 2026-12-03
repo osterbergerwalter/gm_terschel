@@ -70,9 +70,33 @@ def _tier(original: int, state: LeagueState) -> str:
     return "Early" if rank < third else "Mid" if rank < 2 * third else "Late"
 
 
-def pick_value(pick: Pick, values: dict[str, float], state: LeagueState) -> tuple[float, str | None]:
+PickOdds = dict[int, tuple[float, ...]]  # original roster id -> P(draft slot 1..n)
+TIERS = ("Early", "Mid", "Late")
+PICK_YEAR_DISCOUNT = 0.10
+
+
+def _tier_odds(pick: Pick, state: LeagueState, odds: PickOdds | None) -> dict[str, float] | None:
+    """P(tier) for next season's pick, or None when there are no odds for it."""
+    from dynasty.playoffs import tier_of
+
+    slots = (odds or {}).get(pick.original_roster_id) if pick.season == state.season + 1 else None
+    if not slots:
+        return None
+    out = dict.fromkeys(TIERS, 0.0)
+    for i, p in enumerate(slots):
+        out[tier_of(i + 1, len(slots))] += p
+    return out
+
+
+def pick_value(pick: Pick, values: dict[str, float], state: LeagueState,
+               odds: PickOdds | None = None) -> tuple[float, str | None]:
     name = pick_name(pick)
-    if pick.season == state.season + 1:
+    tiers = _tier_odds(pick, state, odds)
+    if tiers is not None:
+        names = {t: f"{name} ({t})" for t in TIERS}
+        if all(n in values for n in names.values()):
+            return sum(p * values[names[t]] for t, p in tiers.items()), None
+    elif pick.season == state.season + 1:
         tiered = f"{name} ({_tier(pick.original_roster_id, state)})"
         if tiered in values:
             return values[tiered], None
@@ -81,9 +105,44 @@ def pick_value(pick: Pick, values: dict[str, float], state: LeagueState) -> tupl
     return 0.0, f"no value for {name}; counted as 0"
 
 
-def roster_value(team_id: int, state: LeagueState, values: dict[str, float]) -> float:
+def _percentile_slot(slots: tuple[float, ...], q: float) -> int:
+    total = 0.0
+    for i, p in enumerate(slots):
+        total += p
+        if total >= q - 1e-9:
+            return i + 1
+    return len(slots)
+
+
+def pick_note(pick: Pick, state: LeagueState, odds: PickOdds | None) -> str | None:
+    """Where next season's pick likely lands: "likely 1.03–1.06", "1.04" when known."""
+    if pick.season != state.season + 1:
+        return None
+    slots = (odds or {}).get(pick.original_roster_id)
+    if not slots:
+        return "by current standings"
+    lo, hi = _percentile_slot(slots, 0.10), _percentile_slot(slots, 0.90)
+    fmt = lambda s: f"{pick.round}.{s:02d}"  # noqa: E731
+    return fmt(lo) if lo == hi else f"likely {fmt(lo)}–{fmt(hi)}"
+
+
+def pick_blend(pick: Pick, values: dict[str, float], state: LeagueState, odds: PickOdds | None) -> str | None:
+    """How the value was blended, e.g. "55% Early, 45% Mid → 4,370"."""
+    tiers = _tier_odds(pick, state, odds)
+    if tiers is None:
+        return None
+    parts = ", ".join(f"{p:.0%} {t}" for t, p in tiers.items() if p > 0.005)
+    return f"{parts} → {pick_value(pick, values, state, odds)[0]:,.0f}"
+
+
+def judged_value(asset_value: float, pick: Pick, state: LeagueState) -> float:
+    """A pick's value in the owner's own Long-term judgment: 10% less per year until it's drafted."""
+    return asset_value * (1 - PICK_YEAR_DISCOUNT) ** (pick.season - state.season)
+
+
+def roster_value(team_id: int, state: LeagueState, values: dict[str, float], odds: PickOdds | None = None) -> float:
     players = sum(values.get(pid, 0.0) for pid in state.teams[team_id].players)
-    picks = sum(pick_value(pk, values, state)[0] for pk in state.picks[team_id])
+    picks = sum(pick_value(pk, values, state, odds)[0] for pk in state.picks[team_id])
     return players + picks
 
 
