@@ -27,5 +27,14 @@ def test_points_allowed_and_rank(state):
     assert allowed[("BUF", "RB")] == 5.0 and allowed[("JAX", "RB")] == 20.0
     sched = {"TEN": {2: "BUF", 3: "NYJ"}, "MIA": {2: "JAX"}}
     assert sos_rank("TEN", "RB", [2], sched, allowed) == 1   # BUF allows fewest → hardest
-    assert sos_rank("MIA", "RB", [2], sched, allowed) == 3
+    assert sos_rank("MIA", "RB", [2], sched, allowed) == 2   # ranked among teams' schedules
     assert sos_rank("TEN", "RB", [9], sched, allowed) is None  # no games in those weeks
+
+
+def test_sos_ranks_against_other_schedules_not_single_defenses():
+    allowed = {("A", "RB"): 5.0, ("B", "RB"): 10.0, ("C", "RB"): 15.0, ("D", "RB"): 20.0}
+    sched = {"T1": {1: "A", 2: "B"}, "T2": {1: "C", 2: "D"}, "T3": {1: "B", 2: "C"}}
+    # T1 averages 7.5; vs single defenses it would rank 2nd, but it is the hardest schedule.
+    assert sos_rank("T1", "RB", [1, 2], sched, allowed) == 1
+    assert sos_rank("T3", "RB", [1, 2], sched, allowed) == 2
+    assert sos_rank("T2", "RB", [1, 2], sched, allowed) == 3

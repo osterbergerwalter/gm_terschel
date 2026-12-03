@@ -151,7 +151,9 @@ function drawCharts(p) {
 async function setPartner(id) {
   S.partner = id ? Number(id) : null;
   $("#partner").value = id || "";
-  S.theirPicks = S.partner ? await api(`/api/picks/${S.partner}`) : [];
+  const picks = S.partner ? await api(`/api/picks/${S.partner}`) : [];
+  if (S.partner !== (id ? Number(id) : null)) return;  // partner changed while loading
+  S.theirPicks = picks;
   for (const pk of S.theirPicks) S.labels[pk.id] = pk.label;
   fillPickSelect($("#add-their-pick"), S.theirPicks, "+ add their pick");
   $("#add-their-pick").disabled = !S.partner;
@@ -195,6 +197,8 @@ function tradeChanged() {
 async function evaluate() {
   const box = $("#result");
   if (!S.partner || (!S.give.length && !S.get.length)) {
+    S.evalSeq++;  // drop any response still in flight for the old trade
+    box.classList.remove("loading");
     box.innerHTML = `<p class="muted">${S.partner ? "Add players or picks to evaluate a trade." : "Pick a team, or click + get on a player."}</p>`;
     return;
   }

@@ -74,7 +74,9 @@ def fit_residual_sd(state: LeagueState, weeks: list[int], client: Client) -> dic
 
 
 def last_season_ppg(state: LeagueState, client: Client) -> dict[str, float]:
-    rows = _rows(client, SEASON_STATS_URL.format(season=state.season), PAST_MAX_AGE)
+    # After a dynasty league renews, its season has no games yet: use the one before.
+    season = state.season if state.last_scored_week > 0 else state.season - 1
+    rows = _rows(client, SEASON_STATS_URL.format(season=season), PAST_MAX_AGE)
     out = {}
     for r in rows:
         gp = (r["stats"] or {}).get("gp", 0)

@@ -59,3 +59,14 @@ def test_empty_projections_raise(state, full_client):
     routes[pj.PROJ_URL.format(season=2026, week=14)] = []
     with pytest.raises(pj.NoProjections, match="14"):
         pj.weekly_projections(state, [14], FakeClient(routes))
+
+
+def test_last_season_ppg_uses_prior_season_after_rollover(state):
+    import dataclasses
+    from dynasty.projections import SEASON_STATS_URL, last_season_ppg
+    from tests.conftest import FakeClient
+
+    rolled = dataclasses.replace(state, season=2027, last_scored_week=0)
+    row = {"player_id": "x", "stats": {"gp": 2, "rush_yd": 200}}
+    client = FakeClient({SEASON_STATS_URL.format(season=2026): [row]})
+    assert last_season_ppg(rolled, client) == {"x": 10.0}

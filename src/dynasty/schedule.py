@@ -39,12 +39,17 @@ def points_allowed(stat_rows_by_week: dict[int, list[dict]], state: LeagueState)
     return {k: totals[k] / len(games[k]) for k in totals}
 
 
-def sos_rank(team: str, pos: str, weeks: list[int], schedule, allowed) -> int | None:
-    """1 = hardest: opponents allow the fewest points to this position."""
+def _schedule_avg(team: str, pos: str, weeks: list[int], schedule, allowed) -> float | None:
     opps = [schedule.get(team, {}).get(w) for w in weeks]
     vals = [allowed[(o, pos)] for o in opps if o and (o, pos) in allowed]
-    if not vals:
+    return sum(vals) / len(vals) if vals else None
+
+
+def sos_rank(team: str, pos: str, weeks: list[int], schedule, allowed) -> int | None:
+    """1 = hardest: rank of this team's schedule (avg points its opponents allow to the
+    position over `weeks`) among every NFL team's schedule over the same weeks."""
+    mine = _schedule_avg(team, pos, weeks, schedule, allowed)
+    if mine is None:
         return None
-    avg = sum(vals) / len(vals)
-    league = [v for (d, p), v in allowed.items() if p == pos]
-    return 1 + sum(v < avg for v in league)
+    others = (_schedule_avg(t, pos, weeks, schedule, allowed) for t in schedule if t != team)
+    return 1 + sum(a < mine for a in others if a is not None)
