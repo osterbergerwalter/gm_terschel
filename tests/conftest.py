@@ -60,3 +60,10 @@ def proj_routes():
 @pytest.fixture
 def full_client():
     return FakeClient(league_routes() | proj_routes())
+
+
+@pytest.fixture
+def values():
+    from dynasty.values import FANTASYCALC_URL, load_values
+
+    return load_values(FakeClient({FANTASYCALC_URL: load("fantasycalc.json")}))
