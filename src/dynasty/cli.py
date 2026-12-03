@@ -9,12 +9,13 @@ from rich.console import Console
 from rich.table import Table
 
 from dynasty.client import Client, DataError
-from dynasty.league import LeagueState, load_league_state
+from dynasty.league import LeagueState, bracket_slot_odds, load_bracket, load_league_state
 from dynasty.lineup import optimal_lineup
 from dynasty.projections import NoProjections, fit_residual_sd, last_season_ppg, weekly_projections
 from dynasty.simulate import Odds, SeasonOver, in_season, remaining_weeks, simulate
 from dynasty.trade import AmbiguousName, Trade, apply_trade, find_team, parse_asset
-from dynasty.values import describe, load_values, pick_value, roster_value, value_settings
+from dynasty.settings import nonplayoff_order
+from dynasty.values import describe, load_values, pick_blend, pick_name, pick_note, pick_value, roster_value, value_settings
 
 LEAGUE_ENV = "DYNASTY_LEAGUE_ID"
 TEAM_ENV = "DYNASTY_TEAM"
@@ -131,14 +132,16 @@ def trade(give: list[str] = typer.Option([], "--give", help="Asset you give (pla
 
     rows: dict[int, list[tuple[str, str, str, str]]] = {me: [], other: []}
     footer = _why_no_odds(state)
-    proj = None
+    proj, pick_odds = None, {}
     if in_season(state):
         try:
             proj, sd = _run_sim(state, client)
         except NoProjections as e:
             footer = f"Title odds unavailable: Sleeper projections are missing ({e})."
     if proj is not None:
-        before_o, after_o = simulate(state, proj, sd, n=sims), simulate(after, proj, sd, n=sims)
+        rule = nonplayoff_order(league)
+        before_o, after_o = simulate(state, proj, sd, n=sims, nonplayoff_rule=rule), simulate(after, proj, sd, n=sims)
+        pick_odds = {rid: o.draft_slots for rid, o in before_o.items()}
         for rid in rows:
             b, a = before_o[rid], after_o[rid]
             rows[rid] += [
@@ -148,6 +151,8 @@ def trade(give: list[str] = typer.Option([], "--give", help="Asset you give (pla
             ]
         footer = f"{sims:,} simulations · {SEEDING_NOTE}"
     else:
+        if state.last_scored_week >= state.regular_season_end:
+            pick_odds = bracket_slot_odds(state, load_bracket(league, client), nonplayoff_order(league))
         ppg = last_season_ppg(state, client)
         for rid in rows:
             b, a = _starter_ppg(state, rid, ppg), _starter_ppg(after, rid, ppg)
@@ -157,7 +162,7 @@ def trade(give: list[str] = typer.Option([], "--give", help="Asset you give (pla
                 ("Pts/game (latest season, starters)", f"{b:.1f}", f"{a:.1f}", f"{a - b:+.1f}"),
             ]
     for rid in rows:
-        b, a = roster_value(rid, state, values), roster_value(rid, after, values)
+        b, a = roster_value(rid, state, values, pick_odds), roster_value(rid, after, values, pick_odds)
         rows[rid].append(("Dynasty value", f"{b:,.0f}", f"{a:,.0f}", f"{a - b:+,.0f}"))
 
     for rid, lines in rows.items():
@@ -167,6 +172,12 @@ def trade(give: list[str] = typer.Option([], "--give", help="Asset you give (pla
         for line in lines:
             table.add_row(*line)
         console.print(table)
+    for pk in [a for a in deal.a_gives + deal.b_gives if not isinstance(a, str)]:
+        note = pick_note(pk, state, pick_odds)
+        if note:
+            blend = pick_blend(pk, values, state, pick_odds)
+            console.print(f"{pick_name(pk)} ({state.teams[pk.original_roster_id].name}): {note}"
+                          + (f" · {blend}" if blend else ""))
     console.print(f"{footer}\nValues: FantasyCalc ({describe(value_settings(state))})")
 
 
@@ -183,7 +194,7 @@ def main():  # pragma: no cover
 def load_workspace(league_id: str, roster_id: int, refresh: bool = False):
     from dynasty.workspace import Workspace
 
-    return Workspace.load(league_id, int(roster_id), make_client(refresh))
+    return Workspace.load(league_id, int(roster_id), make_client(refresh), nonplayoff_order(league_id))
 
 
 def free_port(start: int, tries: int = 20) -> int:

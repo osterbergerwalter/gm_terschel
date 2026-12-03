@@ -156,6 +156,36 @@ Click a player's name to see:
    stamp. Your own verdict (Pass, Counter…) stays off the card. Use **Copy
    image** to paste it, or **Download** to save it.
 
+### How picks are valued
+
+- **Next season's picks** show where they'll likely land, e.g. **likely
+  1.03–1.06** (the middle 80% of simulated seasons). The value blends
+  FantasyCalc's Early, Mid and Late values by the odds of each: hover the
+  note to see the blend ("55% Early, 45% Mid → 4,370"). A pick follows the
+  team it came from, not whoever owns it now.
+- **Draft order:** the rookie draft is linear. Non-playoff teams pick first,
+  worst record first (ties go to lower points scored). Then the playoff
+  teams, by how far they went: first-round losers, then semifinal losers,
+  then the runner-up, with the champion last. Teams that went out in the same
+  round: the better seed picks later.
+- **When it's known:** during the regular season the odds come from the
+  simulation. Once the playoffs start, Abe uses Sleeper's real bracket
+  (picks whose slot is settled show it, e.g. **1.04**). Before the season,
+  or without projections, a pick is tiered by current standings.
+- **League rule for non-playoff teams:** if your league orders them by
+  points scored instead of record, add this to `~/.abe/settings.json`:
+  `"nonplayoff_order": {"<league id>": "points"}`, or set
+  `DYNASTY_NONPLAYOFF_ORDER=points`.
+- **Picks further out** (two or more seasons) use FantasyCalc's single value
+  for that year and round.
+- **Long-term judgment:** when Abe decides whether a Long-term deal helps
+  you, each pick counts 10% less per year until it's drafted (next year's
+  90%, then 81%, then 73%), since a pick takes years to help. The reason
+  says so when picks are in the deal. The fairness bar, the suggested fixes
+  and the values shown stay at market value, so Abe never asks a partner
+  for more than a fair deal. The trade finder uses the same discounted
+  numbers, so in Long-term it's readier to offer your own far-off picks.
+
 ### Let Abe build offers (trade finder)
 
 Abe can put together fair offers for you instead of you trying packages one
@@ -241,7 +271,8 @@ uv run dynasty trade --give "2028 1st" --get "Some Player" --with 11
   bracket. Before and after use the same random draws, so the difference
   comes from the trade, not from noise.
 - **Value**: FantasyCalc dynasty values (superflex, 12 teams, PPR) for players
-  and picks. Picks are split into early, mid and late tiers.
+  and picks. Next season's picks blend the early, mid and late values by the
+  odds of landing in each (see "How picks are valued").
 - **Fair** means the two sides' values are within 10% of the larger side.
 - **TE premium**: the header shows your league's TE bonus per catch. Points,
   projections and odds include it. FantasyCalc values don't, so TEs are a

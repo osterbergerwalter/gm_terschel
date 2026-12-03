@@ -50,3 +50,27 @@ def test_league_teams_marks_users_team(home):
     teams = league_teams(LEAGUE_ID, owner, FakeClient(setup_routes()))
     assert len(teams) == 12
     assert [t["roster_id"] for t in teams if t["mine"]] == [load("rosters.json")[4]["roster_id"]]
+
+
+def test_nonplayoff_order_env_settings_and_invalid(home, monkeypatch):
+    from dynasty.settings import nonplayoff_order
+
+    assert nonplayoff_order(LEAGUE_ID) == "record"
+    save_settings({"nonplayoff_order": {LEAGUE_ID: "points"}})
+    assert nonplayoff_order(LEAGUE_ID) == "points"
+    assert nonplayoff_order("other") == "record"
+    monkeypatch.setenv("DYNASTY_NONPLAYOFF_ORDER", "record")
+    assert nonplayoff_order(LEAGUE_ID) == "record"
+    monkeypatch.setenv("DYNASTY_NONPLAYOFF_ORDER", "bogus")
+    assert nonplayoff_order(LEAGUE_ID) == "points"  # an invalid env value doesn't override a valid setting
+    assert nonplayoff_order("other") == "record"
+
+
+def test_nonplayoff_order_tolerates_hand_edits(home, monkeypatch):
+    from dynasty.settings import nonplayoff_order
+
+    save_settings({"nonplayoff_order": "points"})
+    assert nonplayoff_order(LEAGUE_ID) == "record"
+    save_settings({"nonplayoff_order": {LEAGUE_ID: "points"}})
+    monkeypatch.setenv("DYNASTY_NONPLAYOFF_ORDER", "bogus")
+    assert nonplayoff_order(LEAGUE_ID) == "points"

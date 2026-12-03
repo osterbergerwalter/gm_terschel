@@ -9,7 +9,7 @@ from statistics import mean, median
 from dynasty.categories import AGE_CURVES, player_labels
 from dynasty.client import Client
 from dynasty.insights import FAIR_BAND, CalloutContext, _benefit, abe_line, callouts, fairness, recommend, share_line
-from dynasty.league import SLEEPER, LeagueState, Pick, load_league_state
+from dynasty.league import SLEEPER, LeagueState, Pick, bracket_slot_odds, load_bracket, load_league_state
 from dynasty.lineup import optimal_lineup
 from dynasty.playerstats import (games_played, games_started, is_dart_throw, past_top_finishes, physical_percentiles, position_ranks, season_stats,
                                  usage_percentiles)
@@ -18,7 +18,8 @@ from dynasty.projections import (PAST_MAX_AGE, PROJ_URL, STATS_URL, NoProjection
 from dynasty.schedule import bye_weeks, nfl_schedule, points_allowed, sos_rank
 from dynasty.simulate import in_season, remaining_weeks, simulate
 from dynasty.trade import Trade, apply_trade
-from dynasty.values import load_market, load_values, pick_name, pick_value, roster_value
+from dynasty.values import (PickOdds, judged_value, load_market, load_values, pick_blend, pick_name, pick_note, pick_value,
+                            roster_value)
 
 SIMS = 3_000
 SEASON_GAMES = 17
@@ -68,6 +69,7 @@ class Workspace:
     proj: dict[int, dict[str, float]] | None = None
     sd: dict[str, float] | None = None
     base_odds: dict | None = None
+    pick_odds: PickOdds = field(default_factory=dict)
     ros_ppg: dict[str, float | None] = field(default_factory=dict)
     usage: dict[str, dict] = field(default_factory=dict)
     last_ppg: dict[str, float] = field(default_factory=dict)
@@ -80,7 +82,7 @@ class Workspace:
 
     # ---------- loading ----------
     @classmethod
-    def load(cls, league_id: str, my_team: int, client: Client) -> "Workspace":
+    def load(cls, league_id: str, my_team: int, client: Client, nonplayoff_rule: str = "record") -> "Workspace":
         state = load_league_state(league_id, client)
         raw = client.get_json(f"{SLEEPER}/players/nfl", max_age_s=86400)
         scored = list(range(1, state.last_scored_week + 1))
@@ -108,12 +110,15 @@ class Workspace:
                 ws.schedule = nfl_schedule(stat_rows | proj_rows)
                 ws.byes = bye_weeks(ws.schedule)
                 ws.sd = fit_residual_sd(state, scored, client)
-                ws.base_odds = simulate(state, ws.proj, ws.sd, n=SIMS)
+                ws.base_odds = simulate(state, ws.proj, ws.sd, n=SIMS, nonplayoff_rule=nonplayoff_rule)
+                ws.pick_odds = {rid: o.draft_slots for rid, o in ws.base_odds.items()}
                 for pid in {p for t in state.teams.values() for p in t.players}:
                     games = [ws.proj[w][pid] for w in weeks if ws.proj[w].get(pid, 0) > 0]
                     ws.ros_ppg[pid] = mean(games) if games else None
         if ws.proj is None:
             ws.last_ppg = last_season_ppg(state, client)
+        if not ws.pick_odds and state.last_scored_week >= state.regular_season_end:
+            ws.pick_odds = bracket_slot_odds(state, load_bracket(league_id, client), nonplayoff_rule)
         return ws
 
     # ---------- helpers ----------
@@ -264,13 +269,13 @@ class Workspace:
             pos_of = {q: self.state.players[q].pos if q in self.state.players else None for q in val}
             by_pos = {pos: sum(v for q, v in val.items() if pos_of[q] == pos) for pos in ("QB", "RB", "WR", "TE")}
             aged = [(self.state.players[q].age, v) for q, v in val.items() if v > 0 and pos_of[q] and self.state.players[q].age]
-            total = roster_value(rid, self.state, self.values)
+            total = roster_value(rid, self.state, self.values, self.pick_odds)
             teams.append({"id": rid, "name": t.name, "mine": rid == self.my_team, "value": total, "y": y,
                           "starter_ppg": ppg, "starters_value": start_val, "bench_value": sum(val.values()) - start_val,
                           # value-weighted, so a team's stars count more than its deep bench
                           "age": sum(a * v for a, v in aged) / sum(v for _, v in aged) if aged else None,
                           "by_pos": by_pos | {"Other": sum(val.values()) - sum(by_pos.values()),
-                                              "Picks": sum(pick_value(pk, self.values, self.state)[0] for pk in self.state.picks[rid])}})
+                                              "Picks": sum(pick_value(pk, self.values, self.state, self.pick_odds)[0] for pk in self.state.picks[rid])}})
         mx, my = median(t["value"] for t in teams), median(t["y"] for t in teams)
         for t in teams:
             hv, hy = t["value"] >= mx, t["y"] >= my
@@ -282,8 +287,15 @@ class Workspace:
     def picks(self, roster_id: int) -> list[dict]:
         return [{"id": pick_id(pk), "label": pick_name(pk) + ("" if pk.original_roster_id == roster_id
                                                              else f" (from {self.state.teams[pk.original_roster_id].name})"),
-                 "value": pick_value(pk, self.values, self.state)[0]}
+                 "value": pick_value(pk, self.values, self.state, self.pick_odds)[0]} | self._pick_extra(pk)
                 for pk in self.state.picks[roster_id]]
+
+    def _pick_extra(self, a) -> dict:
+        """Likely slot and blend text for a pick; {} for players."""
+        if not isinstance(a, Pick):
+            return {}
+        return {"note": pick_note(a, self.state, self.pick_odds),
+                "blend": pick_blend(a, self.values, self.state, self.pick_odds)}
 
     def _asset(self, asset: str, owner: int):
         pk = _parse_pick(asset)
@@ -296,7 +308,14 @@ class Workspace:
         return asset
 
     def _asset_value(self, a) -> float:
-        return pick_value(a, self.values, self.state)[0] if isinstance(a, Pick) else self.values.get(a, 0.0)
+        return pick_value(a, self.values, self.state, self.pick_odds)[0] if isinstance(a, Pick) else self.values.get(a, 0.0)
+
+    def _judged_delta(self, g: list, r: list) -> float:
+        """Value change in the owner's own Long-term judgment: picks count 10% less per year until drafted."""
+        def judged(a):
+            v = self._asset_value(a)
+            return judged_value(v, a, self.state) if isinstance(a, Pick) else v
+        return sum(map(judged, r)) - sum(map(judged, g))
 
     def _label(self, a) -> str:
         return pick_name(a) if isinstance(a, Pick) else self.state.players[a].name
@@ -324,7 +343,9 @@ class Workspace:
 
         give_v, get_v = sum(map(self._asset_value, g)), sum(map(self._asset_value, r))
         fair = fairness(give_v, get_v)
-        value_delta = roster_value(self.my_team, after, self.values) - roster_value(self.my_team, self.state, self.values)
+        value_delta = get_v - give_v  # a trade moves assets but changes no asset's value
+        has_picks = any(isinstance(a, Pick) for a in g + r)
+        judged_delta = self._judged_delta(g, r) if mode == "longterm" else value_delta
 
         odds = None
         title_delta = ppg_delta = None
@@ -351,7 +372,8 @@ class Workspace:
             pool = [(self._label(a), self._asset_value(a)) for a in self.state.teams[self.my_team].players
                     if a not in g and a in self.state.players] + \
                    [(pick_name(pk), self._asset_value(pk)) for pk in self.state.picks[self.my_team] if pk not in g]
-        rec = recommend(fair, mode, title_delta, value_delta, age_delta, pool, ppg_delta=ppg_delta)
+        rec = recommend(fair, mode, title_delta, judged_delta, age_delta, pool, ppg_delta=ppg_delta,
+                        picks_discounted=mode == "longterm" and has_picks)
 
         pts = self._rank_pts()
         _, starters_after = starter_points(after, self.my_team, pts)
@@ -379,8 +401,10 @@ class Workspace:
             playoff_weeks=self._playoff_weeks(),
         )
         return {
-            "give": [{"id": a if isinstance(a, str) else pick_id(a), "label": self._label(a), "value": self._asset_value(a)} for a in g],
-            "get": [{"id": a if isinstance(a, str) else pick_id(a), "label": self._label(a), "value": self._asset_value(a)} for a in r],
+            "give": [{"id": a if isinstance(a, str) else pick_id(a), "label": self._label(a), "value": self._asset_value(a)}
+                     | self._pick_extra(a) for a in g],
+            "get": [{"id": a if isinstance(a, str) else pick_id(a), "label": self._label(a), "value": self._asset_value(a)}
+                    | self._pick_extra(a) for a in r],
             "fairness": vars(fair),
             "recommendation": vars(rec) | {"quip": abe_line(rec.verdict, give + get,
                                                              picks_given=sum(isinstance(a, Pick) for a in g))},
@@ -408,7 +432,10 @@ class Workspace:
         # A trade moves assets but changes no asset's value (pick values depend on the original team), so the
         # change in roster value is what you get minus what you give, with no need to copy the league.
         value_delta = sum(map(self._asset_value, r)) - sum(map(self._asset_value, g))
+        picks_discounted = False
         if mode == "longterm":
+            value_delta = self._judged_delta(g, r)
+            picks_discounted = any(isinstance(a, Pick) for a in g + r)
             ages_in = [self.state.players[a].age for a in r if isinstance(a, str) and self.state.players[a].age]
             ages_out = [self.state.players[a].age for a in g if isinstance(a, str) and self.state.players[a].age]
             age_delta = mean(ages_in) - mean(ages_out) if ages_in and ages_out else None
@@ -422,7 +449,7 @@ class Workspace:
                 ppg_delta = (starter_points(after, self.my_team, self.last_ppg)[0]
                              - starter_points(self.state, self.my_team, self.last_ppg)[0])
                 score = ppg_delta
-        good, why = _benefit(mode, title_delta, value_delta, age_delta, ppg_delta)
+        good, why = _benefit(mode, title_delta, value_delta, age_delta, ppg_delta, picks_discounted)
         return good, score, why
 
     def offers(self, get: list[str], partner: int, mode: str = "winnow", n: int = 5, sims: int = SIMS) -> dict:
@@ -470,7 +497,7 @@ class Workspace:
             fills = sorted({self.state.players[a].pos for a in g if isinstance(a, str)} & weak)
             packages.append({
                 "give": [{"id": a if isinstance(a, str) else pick_id(a), "label": self._label(a), "value": v}
-                         for a, v in combo],
+                         | self._pick_extra(a) for a, v in combo],
                 "give_value": f.give, "get_value": f.get, "fairness": vars(f),
                 "benefit": score, "why": why, "fills_need": fills,
             })
