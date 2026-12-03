@@ -52,8 +52,11 @@ def state(fake_client):
 def proj_routes():
     from dynasty import projections as pj
 
-    routes = {pj.PROJ_URL.format(season=2026, week=w): load(f"proj_{w}.json") for w in range(12, 18)}
-    routes[pj.STATS_URL.format(season=2026, week=12)] = load("stats_12.json")
+    routes = {pj.PROJ_URL.format(season=2026, week=w): load(f"proj_{w}.json") for w in range(1, 18)}
+    for w in range(1, 13):
+        routes[pj.STATS_URL.format(season=2026, week=w)] = load(f"stats_{w}.json")
+    for s in (2023, 2024, 2025):
+        routes[pj.SEASON_STATS_URL.format(season=s)] = load(f"season_{s}.json")
     return routes
 
 
