@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from statistics import mean
+from statistics import mean, median
 
 from dynasty.client import Client
-from dynasty.insights import CalloutContext, callouts, fairness, recommend
+from dynasty.insights import CalloutContext, abe_line, callouts, fairness, recommend
 from dynasty.league import SLEEPER, LeagueState, Pick, load_league_state
 from dynasty.lineup import optimal_lineup
 from dynasty.playerstats import (games_played, is_dart_throw, physical_percentiles, position_ranks, season_stats,
@@ -198,6 +198,22 @@ class Workspace:
             "equal_value": self.equal_value(pid),
         }
 
+    def league_map(self) -> dict:
+        """Every team's dynasty value vs this season's strength, split at the league medians."""
+        in_season = bool(self.base_odds)
+        pts = self._rank_pts()
+        teams = []
+        for rid, t in sorted(self.state.teams.items()):
+            y = self.base_odds[rid].title if in_season else starter_points(self.state, rid, pts)[0]
+            teams.append({"id": rid, "name": t.name, "mine": rid == self.my_team,
+                          "value": roster_value(rid, self.state, self.values), "y": y})
+        mx, my = median(t["value"] for t in teams), median(t["y"] for t in teams)
+        for t in teams:
+            hv, hy = t["value"] >= mx, t["y"] >= my
+            t["quadrant"] = ("contender" if hy else "rebuild") if hv else ("allin" if hy else "middle")
+        return {"in_season": in_season, "median_value": mx, "median_y": my, "teams": teams,
+                "y_label": "Title odds this season" if in_season else "Starters' points per game (last season)"}
+
     def picks(self, roster_id: int) -> list[dict]:
         return [{"id": pick_id(pk), "label": pick_name(pk) + ("" if pk.original_roster_id == roster_id
                                                              else f" (from {self.state.teams[pk.original_roster_id].name})"),
@@ -301,7 +317,8 @@ class Workspace:
             "give": [{"id": a if isinstance(a, str) else pick_id(a), "label": self._label(a), "value": self._asset_value(a)} for a in g],
             "get": [{"id": a if isinstance(a, str) else pick_id(a), "label": self._label(a), "value": self._asset_value(a)} for a in r],
             "fairness": vars(fair),
-            "recommendation": vars(rec),
+            "recommendation": vars(rec) | {"quip": abe_line(rec.verdict, give + get,
+                                                             picks_given=sum(isinstance(a, Pick) for a in g))},
             "callouts": [vars(c) for c in callouts(ctx)],
             "odds": odds,
             "value_delta": value_delta,

@@ -128,3 +128,20 @@ def test_playoff_callout_fires():
 def test_playoff_callout_quiet_when_easy():
     out = callouts(ctx(playoff_sos={"in1": 25}, playoff_weeks=[15, 16, 17]))
     assert not any("playoff" in c.text for c in out)
+
+
+def test_abe_line_stable_and_per_verdict():
+    from dynasty.insights import ABE_LINES, abe_line
+
+    a = abe_line("propose", ["1", "2028-1-5"])
+    assert a == abe_line("propose", ["2028-1-5", "1"])  # order doesn't matter
+    assert a in ABE_LINES["propose"]
+    assert abe_line("pass", ["1"]) in ABE_LINES["pass"]
+    assert set(ABE_LINES) >= {"propose", "counter", "lopsided", "pass", "picks"}
+
+
+def test_abe_line_many_picks():
+    from dynasty.insights import ABE_LINES, abe_line
+
+    assert abe_line("counter", ["x"], picks_given=3) in ABE_LINES["picks"]
+    assert abe_line("counter", ["x"], picks_given=2) in ABE_LINES["counter"]

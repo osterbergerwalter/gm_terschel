@@ -133,3 +133,40 @@ def test_profile_no_nfl_team_has_no_playoff_opponents(workspace):
     import dataclasses
     workspace.state.players[pid] = dataclasses.replace(workspace.state.players[pid], team=None)
     assert workspace.profile(pid)["schedule"]["playoff_opponents"] == []
+
+
+def test_league_map_quadrants(workspace):
+    m = workspace.league_map()
+    teams = m["teams"]
+    assert len(teams) == 12 and m["in_season"]
+    assert {t["quadrant"] for t in teams} <= {"contender", "allin", "rebuild", "middle"}
+    assert sum(t["mine"] for t in teams) == 1
+    vals = sorted(t["value"] for t in teams)
+    med = (vals[5] + vals[6]) / 2
+    for t in teams:
+        high_v = t["value"] >= med
+        assert (t["quadrant"] in ("contender", "rebuild")) == high_v
+    assert all(0 <= t["y"] <= 1 for t in teams)
+
+
+def test_league_map_offseason(ws_client, monkeypatch):
+    import dynasty.workspace as wsmod
+    from dynasty.projections import SEASON_STATS_URL
+    from tests.conftest import load
+
+    def offseason(league_id, client):
+        s = load_league_state(league_id, client)
+        s.current_week = 18
+        return s
+
+    monkeypatch.setattr(wsmod, "load_league_state", offseason)
+    ws_client.routes[SEASON_STATS_URL.format(season=2026)] = load("stats_12.json")
+    m = Workspace.load(LEAGUE_ID, 5, ws_client).league_map()
+    assert not m["in_season"] and "points per game" in m["y_label"]
+    assert all(t["y"] >= 0 for t in m["teams"])
+
+
+def test_evaluate_has_quip(workspace):
+    target = workspace.state.teams[11].players[0]
+    r = workspace.evaluate(give=["2029-1-5"], get=[target], partner=11, mode="winnow")
+    assert isinstance(r["recommendation"]["quip"], str) and r["recommendation"]["quip"]

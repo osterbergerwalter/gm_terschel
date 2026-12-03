@@ -156,3 +156,46 @@ def callouts(c: CalloutContext) -> list[Callout]:
         out.append(Callout("needs", f"Their needs: they're thin at {', '.join(c.partner_weak_positions)} — "
                                     "a player there may matter more to them than a pick."))
     return out
+
+
+# ---------- Abe's one-liners (original, Lincoln-flavoured) ----------
+ABE_LINES: dict[str, list[str]] = {
+    "propose": [
+        "With malice toward none, and fairness to all. Send it.",
+        "A fair deal, honestly struck. Abe would sign this one.",
+        "Both sides walk away whole. That's how a league stays united.",
+        "Honest value for honest value. Propose it with a clear conscience.",
+    ],
+    "counter": [
+        "You're paying more than a fair price. Even Abe haggled for a good deal.",
+        "Close, but the ledger leans their way. Ask for a little more.",
+        "A fair price is a fair price. Counter, politely.",
+        "You're giving too much for what you get. Ask them to even it out.",
+    ],
+    "lopsided": [
+        "You can fool some of the managers some of the time... but not on Abe's watch.",
+        "This one robs them blind. Add something, honest Abe.",
+        "A win this big would cost you trust in this league. Even it out.",
+        "Too good to be fair. Give them a reason to say yes and still like you.",
+    ],
+    "pass": [
+        "A house divided cannot stand, and neither can this roster.",
+        "This one doesn't move the needle. Keep your powder dry.",
+        "Fair or not, it doesn't help you. Abe says pass.",
+        "Better to keep what you have than trade for nothing.",
+    ],
+    "picks": [
+        "Four score and seven picks ago... is that a whole draft class you're sending?",
+        "That's a lot of future for the present. Make sure the title is worth it.",
+        "Spending picks like it's the last season ever. Is it?",
+    ],
+}
+
+
+def abe_line(verdict: str, assets: list[str], picks_given: int = 0) -> str:
+    """One-liner for a recommendation; the same trade always gets the same line."""
+    import hashlib
+
+    pool = ABE_LINES["picks"] if picks_given >= 3 else ABE_LINES.get(verdict, ABE_LINES["pass"])
+    h = int(hashlib.sha1("|".join(sorted(assets)).encode()).hexdigest(), 16)
+    return pool[h % len(pool)]
