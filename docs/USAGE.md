@@ -76,7 +76,9 @@ Options: `--port 9000`, `--no-open` (don't open a browser tab), `--refresh`.
     better than he produces, and not young (as for potential stud). Production is the
     rest-of-season projection (points per game out of season).
   - **Aging vet**: past his position's usual peak (QB 33, RB 26, WR 28, TE 29).
-  - **Injury risk**: missed 5+ games in at least 2 of his last 3 seasons.
+  - **Injury risk**: missed 5+ games in at least 2 of his last 3 seasons, or
+    10+ in one of them other than his rookie year (rookie backups often sit
+    healthy). QB/RB/WR/TE only.
   - **Handcuff**: second RB on his NFL team's depth chart.
 - **Hide mine** hides your own players.
 - **PO/g** is the projected points per game in your fantasy playoff weeks

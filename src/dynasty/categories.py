@@ -18,7 +18,8 @@ BREAKOUT_PTS = 6.0     # ...and at least 6 points per game higher...
 ESTABLISHED = 12       # ...and not already a top-12 value at his position
 MARKET_GAP = 12        # buy low / sell high: production and value ranks at least 12 spots apart
 MISSED_GAMES = 5       # injury risk: missed 5+ games...
-MISSED_SEASONS = 2     # ...in at least 2 recent seasons
+MISSED_SEASONS = 2     # ...in at least 2 recent seasons,
+MAJOR_MISS = 10        # or 10+ games in one season that wasn't his rookie year
 SEASON_GAMES = 17
 
 GameLog = list[tuple[int, float | None, float | None]]
@@ -62,10 +63,13 @@ def player_labels(*, pos: str, age: float | None, depth: int | None, trend_pct: 
             out.append("buy_low")
         if value_rank <= RELEVANT and prod_rank - value_rank >= MARKET_GAP and not young:
             out.append("sell_high")
-    if games:
-        first = season - (years_exp or 0)
-        rough = sum(1 for yr, gp in games.items() if yr >= first and SEASON_GAMES - gp >= MISSED_GAMES)
-        if rough >= MISSED_SEASONS:
+    if games and pos in STUD_POSITIONS:  # kickers miss games by being cut, not hurt
+        first = season - (years_exp or 0)  # his rookie season
+        missed = {yr: SEASON_GAMES - gp for yr, gp in games.items() if yr >= first}
+        rough = sum(1 for m in missed.values() if m >= MISSED_GAMES)
+        # rookies often sit as healthy backups, so a lost rookie year alone isn't an injury signal
+        major = any(m >= MAJOR_MISS for yr, m in missed.items() if yr > first)
+        if rough >= MISSED_SEASONS or major:
             out.append("injury_risk")
     if pos == "RB" and depth == 2:
         out.append("handcuff")

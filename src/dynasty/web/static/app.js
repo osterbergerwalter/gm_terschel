@@ -57,7 +57,7 @@ const DEFS = {
   breakout: "Breakout: in his last 3 games he scored at least 50% and 6 points per game more than his earlier average (6+ games played), and he isn't already a top-12 value at his position.",
   buy_low: "Buy low: he produces (rest-of-season projection, or points per game out of season) like a top-36 player at his position, at least 12 spots better than his value rank. The market hasn't caught up.",
   sell_high: "Sell high: he's valued as a top-36 player at his position, at least 12 spots better than he produces, and he's not young (past the first year of his position's peak).",
-  injury_risk: "Injury risk: missed 5 or more games in at least 2 of the last 3 seasons he was in the league.",
+  injury_risk: "Injury risk: missed 5 or more games in at least 2 of the last 3 seasons he was in the league, or 10 or more in one of them (not counting his rookie year, when backups often sit healthy). Sleeper has no injury log, so this counts games without stats.",
   handcuff: "Handcuff: second running back on his NFL team's depth chart. He'd start if the starter got hurt.",
   colors: "Green is better, red is worse, compared with rostered players at the same position.",
 };

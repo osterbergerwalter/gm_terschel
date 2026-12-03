@@ -53,6 +53,14 @@ def test_injury_risk_counts_seasons_in_the_nfl():
     assert "injury_risk" not in labels(games={2023: 10, 2024: 17, 2025: 13})
     # 2023 was before he entered the league
     assert "injury_risk" not in labels(games={2023: 0, 2024: 9, 2025: 17}, years_exp=2)
+    # one season with 10+ missed games is enough...
+    assert "injury_risk" in labels(pos="RB", games={2023: 16, 2024: 4, 2025: 17}, years_exp=9)
+    assert "injury_risk" not in labels(pos="RB", games={2023: 16, 2024: 8, 2025: 17}, years_exp=9)
+    # ...unless it was his rookie year (often a healthy backup who didn't play)
+    assert "injury_risk" not in labels(games={2025: 3}, years_exp=1)
+    assert "injury_risk" in labels(games={2024: 17, 2025: 3}, years_exp=2)
+    # only QB/RB/WR/TE: kickers miss games by being cut
+    assert "injury_risk" not in labels(pos="K", games={2023: 17, 2024: 0, 2025: 0}, years_exp=9)
 
 
 def test_handcuff_is_a_backup_rb():
