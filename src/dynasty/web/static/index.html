@@ -22,6 +22,10 @@
 
   <main class="layout">
     <section class="left">
+      <div class="tabs" role="tablist">
+        <button data-tab="players" class="on">Players</button><button data-tab="map">League map</button>
+      </div>
+      <div id="tab-players" class="tabpane">
       <div class="filters">
         <input id="q" type="search" placeholder="Search player, team or position…">
         <div id="f-pos" class="pos-toggles" role="group" aria-label="Positions">
@@ -42,6 +46,12 @@
           </tr></thead>
           <tbody></tbody>
         </table>
+      </div>
+      </div>
+      <div id="tab-map" class="tabpane" hidden>
+        <p class="muted map-note" id="map-note"></p>
+        <div class="map-wrap"><canvas id="map"></canvas></div>
+        <div id="map-groups" class="map-groups"></div>
       </div>
       <aside id="drawer" class="drawer" hidden>
         <button class="close ghost" id="drawer-close" aria-label="Close">✕</button>
@@ -66,6 +76,16 @@
       </div>
     </section>
   </main>
+  <dialog id="card-dlg">
+    <img id="card-img" alt="Trade card">
+    <div class="dlg-actions">
+      <span id="card-msg" class="muted"></span>
+      <button id="card-copy">Copy image</button>
+      <a id="card-dl" download="abe-trade.png"><button class="ghost" tabindex="-1">Download</button></a>
+      <button id="card-close" class="ghost">Close</button>
+    </div>
+  </dialog>
   <script src="/static/app.js"></script>
+  <script src="/static/extras.js"></script>
 </body>
 </html>

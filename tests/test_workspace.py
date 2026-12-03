@@ -170,3 +170,4 @@ def test_evaluate_has_quip(workspace):
     target = workspace.state.teams[11].players[0]
     r = workspace.evaluate(give=["2029-1-5"], get=[target], partner=11, mode="winnow")
     assert isinstance(r["recommendation"]["quip"], str) and r["recommendation"]["quip"]
+    assert isinstance(r["share_quip"], str) and r["share_quip"]

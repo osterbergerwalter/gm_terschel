@@ -77,6 +77,27 @@ td button.give { background: var(--give); }
 .loading { opacity: .5; pointer-events: none; }
 .error { color: var(--bad); }
 
+.quip { margin-top: 6px; font-style: italic; }
+.tabs { display: flex; gap: 4px; padding: 8px 10px 0; }
+.tabs button { background: transparent; color: var(--muted); border-radius: 6px 6px 0 0; border: 1px solid transparent; border-bottom: 0; }
+.tabs button.on { color: var(--text); border-color: var(--line); background: var(--panel); font-weight: 600; }
+.tabpane { display: flex; flex-direction: column; flex: 1; min-height: 0; border-top: 1px solid var(--line); }
+.tabpane[hidden] { display: none; }
+#tab-map { overflow: auto; padding: 10px; }
+.map-note { margin: 0 0 6px; }
+.map-wrap { position: relative; height: 420px; }
+.map-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin-top: 12px; }
+.map-groups h5 { margin: 0 0 2px; font-size: 13px; }
+.map-groups p { margin: 0 0 4px; font-size: 12px; }
+.map-groups ul { list-style: none; padding: 0; margin: 0; }
+.map-groups li { cursor: pointer; padding: 2px 0; } .map-groups li:hover { color: var(--accent); }
+.map-groups li.mine { font-weight: 600; cursor: default; color: var(--give); }
+#card-dlg { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--text); padding: 12px; max-width: min(92vw, 1000px); }
+#card-dlg::backdrop { background: rgba(0,0,0,.55); }
+#card-img { width: 100%; border-radius: 8px; display: block; }
+.dlg-actions { display: flex; gap: 8px; align-items: center; justify-content: flex-end; margin-top: 10px; }
+.dlg-actions #card-msg { margin-right: auto; }
+
 @media (max-width: 900px) {
   .layout { grid-template-columns: minmax(0, 1fr); height: auto; }
   .left { height: 70vh; }

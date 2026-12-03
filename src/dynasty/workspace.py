@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from statistics import mean, median
 
 from dynasty.client import Client
-from dynasty.insights import CalloutContext, abe_line, callouts, fairness, recommend
+from dynasty.insights import CalloutContext, abe_line, callouts, fairness, recommend, share_line
 from dynasty.league import SLEEPER, LeagueState, Pick, load_league_state
 from dynasty.lineup import optimal_lineup
 from dynasty.playerstats import (games_played, is_dart_throw, physical_percentiles, position_ranks, season_stats,
@@ -319,6 +319,7 @@ class Workspace:
             "fairness": vars(fair),
             "recommendation": vars(rec) | {"quip": abe_line(rec.verdict, give + get,
                                                              picks_given=sum(isinstance(a, Pick) for a in g))},
+            "share_quip": share_line(fair.fair, give + get),
             "callouts": [vars(c) for c in callouts(ctx)],
             "odds": odds,
             "value_delta": value_delta,

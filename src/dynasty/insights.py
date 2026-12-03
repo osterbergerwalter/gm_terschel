@@ -184,6 +184,17 @@ ABE_LINES: dict[str, list[str]] = {
         "Fair or not, it doesn't help you. Abe says pass.",
         "Better to keep what you have than trade for nothing.",
     ],
+    # For the shareable card: about the deal, not either side's private read.
+    "share_fair": [
+        "With malice toward none, and fairness to all.",
+        "Honest value for honest value. Both sides walk away whole.",
+        "A fair deal, honestly struck.",
+    ],
+    "share_uneven": [
+        "Not quite even yet. A fair middle is out there.",
+        "Close, but the scales still tip. Let's find a fair middle.",
+        "A little lopsided for now. Keep talking.",
+    ],
     "picks": [
         "Four score and seven picks ago... is that a whole draft class you're sending?",
         "That's a lot of future for the present. Make sure the title is worth it.",
@@ -199,3 +210,8 @@ def abe_line(verdict: str, assets: list[str], picks_given: int = 0) -> str:
     pool = ABE_LINES["picks"] if picks_given >= 3 else ABE_LINES.get(verdict, ABE_LINES["pass"])
     h = int(hashlib.sha1("|".join(sorted(assets)).encode()).hexdigest(), 16)
     return pool[h % len(pool)]
+
+
+def share_line(fair: bool, assets: list[str]) -> str:
+    """Neutral one-liner for the shareable trade card."""
+    return abe_line("share_fair" if fair else "share_uneven", assets)

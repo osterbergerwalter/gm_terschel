@@ -18,6 +18,9 @@ discuss before building. Bigger items get their own design and plan in
   opponents and a tough-playoff-schedule call-out, usage percentiles, and
   equal-value players in the profile.
 
+- **Fun extras:** Abe's name and logo, player headshots, the league map, the
+  shareable trade card, and Abe's one-liners.
+
 ## Next up
 
 ### 1. Trade workspace milestone 2: alternatives

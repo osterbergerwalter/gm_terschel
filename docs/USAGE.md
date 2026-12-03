@@ -99,6 +99,29 @@ Click a player's name to see:
    - **This season**: title odds, playoff odds and projected starter points
      per week, before and after, for both teams.
 
+3. Under the recommendation, Abe adds a one-liner. The same trade always gets
+   the same line.
+4. **Share card** turns the trade into an image for your league chat. It
+   shows both sides with photos and values, the fairness bar and a neutral
+   line from Abe. A deal within 10% gets an **Abe-approved · fair deal**
+   stamp. Your own verdict (Pass, Counter…) stays off the card. Use **Copy
+   image** to paste it, or **Download** to save it.
+
+### Find trade partners (League map tab)
+
+One dot per team. Across: total dynasty value (players plus picks). Up:
+title odds this season, on a stretched scale so the low end is readable
+(offseason: starters' points per game from last season). Dashed lines mark
+the league middle and split teams into four groups:
+
+- **Contenders**: strong now and later.
+- **All-in**: strong now, thin later. They'll pay for help this season.
+- **Rebuilders**: strong later, not now. They want picks and young players.
+- **Stuck in the middle**: weak on both. Could be sellers.
+
+Click a dot, or a name in the lists below the chart, to make that team your
+trade partner.
+
 Adding a player from a third team asks before switching partners, because a
 trade is always between you and one other team.
 

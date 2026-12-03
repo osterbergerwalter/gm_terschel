@@ -247,8 +247,11 @@ function renderResult(r) {
   const oddsRow = (label, k, fmt) => r.odds ? `<tr><td>${label}</td>
       <td class="num">${fmt(r.odds.me.before[k])} → <b>${fmt(r.odds.me.after[k])}</b></td>
       <td class="num">${fmt(r.odds.partner.before[k])} → ${fmt(r.odds.partner.after[k])}</td></tr>` : "";
+  S.last = r;
   $("#result").innerHTML = `
-    <div class="rec ${rec.verdict}"><b>${VERDICT[rec.verdict] || rec.verdict}</b>${esc(rec.reason)}</div>
+    <div class="rec ${rec.verdict}"><b>${VERDICT[rec.verdict] || rec.verdict}</b>${esc(rec.reason)}
+      ${rec.quip ? `<div class="quip">“${esc(rec.quip)}” <span class="muted">— Abe</span></div>` : ""}</div>
+    <button id="share-card" class="ghost" style="margin-bottom:8px">Share card</button>
     <h4>Fairness (dynasty value)</h4>
     <div class="fairbar"><div class="g" style="width:${(f.give / total) * 100}%"></div><div class="r" style="width:${(f.get / total) * 100}%"></div><div class="band"></div></div>
     <p style="margin:4px 0">You give ${int(f.give)} · you get ${int(f.get)} → <b>${f.fair ? "fair" : "not fair"}</b> (${(f.diff * 100).toFixed(0)}%, fair within ±10%)</p>

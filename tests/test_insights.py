@@ -145,3 +145,11 @@ def test_abe_line_many_picks():
 
     assert abe_line("counter", ["x"], picks_given=3) in ABE_LINES["picks"]
     assert abe_line("counter", ["x"], picks_given=2) in ABE_LINES["counter"]
+
+
+def test_share_lines_are_neutral():
+    from dynasty.insights import ABE_LINES, share_line
+
+    assert share_line(True, ["a"]) in ABE_LINES["share_fair"]
+    assert share_line(False, ["a"]) in ABE_LINES["share_uneven"]
+    assert not any(" you" in s.lower() for s in ABE_LINES["share_fair"] + ABE_LINES["share_uneven"])
