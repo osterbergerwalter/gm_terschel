@@ -163,7 +163,17 @@ class Workspace:
             "ppg": position_ranks({k: s.ppg for k, s in self.stats.items()}, self.state),
             "ros": position_ranks({k: self._ros(k) for k in self.stats}, self.state) if self.proj else {},
             "value": position_ranks({k: self.values[k] for k in self.stats if self.values.get(k, 0) > 0}, self.state),
+            "started": self._started_by_pos(),
         }
+
+    def _started_by_pos(self) -> dict[str, int]:
+        """How many players at each position the league starts: every team's best lineup, added up."""
+        pts, out = self._rank_pts(), {}
+        for rid in self.state.teams:
+            for pid in starter_points(self.state, rid, pts)[1]:
+                pos = self.state.players[pid].pos
+                out[pos] = out.get(pos, 0) + 1
+        return out
 
     def _labels(self, pid: str, ranks: dict[str, dict[str, int]]) -> list[str]:
         p = self.state.players[pid]
@@ -174,7 +184,7 @@ class Workspace:
             weekly=st.weekly if st else [], value_rank=ranks["value"].get(pid),
             prod_rank=(ranks["ros"] if self.proj else ranks["ppg"]).get(pid),
             games=self.history.get(pid), years_exp=p.years_exp, season=self.state.season,
-            past_top=self.past_top.get(pid), teams=self.state.n_teams,
+            past_top=self.past_top.get(pid), starters=ranks["started"].get(p.pos),
             ppg_rank=ranks["ppg"].get(pid), ros_rank=ranks["ros"].get(pid))
 
     def board(self, mode: str = "winnow") -> list[dict]:

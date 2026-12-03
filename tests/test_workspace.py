@@ -405,7 +405,10 @@ def test_board_and_profile_have_labels(workspace):
     assert all(isinstance(r["labels"], list) for r in rows)
     assert all(("dart" in r["labels"]) == r["dart"] for r in rows)
     seen = {lab for r in rows for lab in r["labels"]}
-    assert {"handcuff", "aging", "stud"} <= seen, seen
+    assert {"handcuff", "aging", "stud", "starter", "rookie"} <= seen, seen
+    by_name = {r["name"]: r for r in rows}
+    for name in ("DeVonta Smith", "Chris Olave", "Justin Jefferson"):  # weekly starters in a 2-WR, 2-flex league
+        assert "starter" in by_name[name]["labels"], name
     r = next(r for r in rows if r["labels"])
     assert workspace.profile(r["id"])["labels"] == r["labels"]
 
