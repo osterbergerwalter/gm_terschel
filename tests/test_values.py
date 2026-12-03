@@ -33,3 +33,34 @@ def test_roster_value_counts_players_and_picks(state, values):
     team = state.teams[5]
     players_only = sum(values.get(p, 0.0) for p in team.players)
     assert roster_value(5, state, values) > players_only > 0
+
+
+def test_value_settings_fixture_league_matches_default(state):
+    from dynasty.values import FANTASYCALC_URL, fantasycalc_url, value_settings
+
+    vs = value_settings(state)
+    assert (vs.dynasty, vs.num_qbs, vs.num_teams, vs.ppr) == (True, 2, 12, 1.0)
+    assert fantasycalc_url(vs) == FANTASYCALC_URL
+
+
+def test_value_settings_one_qb_half_ppr_redraft(state):
+    import dataclasses
+
+    from dynasty.values import describe, fantasycalc_url, value_settings
+
+    s = dataclasses.replace(state, slots=["QB", "RB", "RB", "WR", "WR", "TE", "FLEX"],
+                            scoring=state.scoring | {"rec": 0.5}, league_type=0, n_teams=10)
+    vs = value_settings(s)
+    assert fantasycalc_url(vs).endswith("isDynasty=false&numQbs=1&numTeams=10&ppr=0.5")
+    assert describe(vs) == "redraft, 1 QB, 10 teams, half PPR"
+
+
+def test_value_settings_rounding_keeper_and_two_qb(state):
+    import dataclasses
+
+    from dynasty.values import value_settings
+
+    s = dataclasses.replace(state, slots=["QB", "QB", "RB", "WR"], scoring=state.scoring | {"rec": 0.3}, league_type=1)
+    vs = value_settings(s)
+    assert vs.dynasty and vs.num_qbs == 2 and vs.ppr == 0.5
+    assert value_settings(dataclasses.replace(s, scoring=s.scoring | {"rec": 0.0})).ppr == 0.0

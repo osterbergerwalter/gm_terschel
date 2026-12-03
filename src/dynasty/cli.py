@@ -14,7 +14,7 @@ from dynasty.lineup import optimal_lineup
 from dynasty.projections import NoProjections, fit_residual_sd, last_season_ppg, weekly_projections
 from dynasty.simulate import Odds, SeasonOver, in_season, remaining_weeks, simulate
 from dynasty.trade import AmbiguousName, Trade, apply_trade, find_team, parse_asset
-from dynasty.values import SOURCE, load_values, pick_value, roster_value
+from dynasty.values import describe, load_values, pick_value, roster_value, value_settings
 
 LEAGUE_ENV = "DYNASTY_LEAGUE_ID"
 TEAM_ENV = "DYNASTY_TEAM"
@@ -121,7 +121,7 @@ def trade(give: list[str] = typer.Option([], "--give", help="Asset you give (pla
     deal = Trade(me, other, _parse_all(give, me, state), _parse_all(get, other, state))
     after = apply_trade(state, deal)
 
-    values = load_values(client)
+    values = load_values(client, state)
     for pk in [a for a in deal.a_gives + deal.b_gives if not isinstance(a, str)]:
         _, warning = pick_value(pk, values, state)
         if warning:
@@ -165,7 +165,7 @@ def trade(give: list[str] = typer.Option([], "--give", help="Asset you give (pla
         for line in lines:
             table.add_row(*line)
         console.print(table)
-    console.print(f"{footer}\nValues: {SOURCE}")
+    console.print(f"{footer}\nValues: FantasyCalc ({describe(value_settings(state))})")
 
 
 def main():  # pragma: no cover
