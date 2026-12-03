@@ -85,9 +85,12 @@ Options: `--port 9000`, `--no-open` (don't open a browser tab), `--refresh`.
   - **Aging vet**: past his position's usual peak (QB 33, RB 26, WR 28, TE 29).
   - **Injury risk**: missed 5+ games in at least 2 of his last 3 seasons, or
     10+ in one of them other than his rookie year (rookie backups often sit
-    healthy). QB/RB/WR/TE only.
+    healthy). QB/RB/WR/TE only, and never backup QBs.
   - **Handcuff**: second RB on his NFL team's depth chart.
   - **Rookie**: in his first NFL season.
+  - **Backup QB**: fewer than 8 starts in each of his last 2 seasons. For a
+    rookie, QB2 or lower on his depth chart (Sleeper's QB depth chart is too
+    often wrong to use otherwise).
 - **Hide mine** hides your own players.
 - **PO/g** is the projected points per game in your fantasy playoff weeks
   (blank out of season).
