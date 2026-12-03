@@ -171,3 +171,107 @@ def test_evaluate_has_quip(workspace):
     r = workspace.evaluate(give=["2029-1-5"], get=[target], partner=11, mode="winnow")
     assert isinstance(r["recommendation"]["quip"], str) and r["recommendation"]["quip"]
     assert isinstance(r["share_quip"], str) and r["share_quip"]
+
+
+# ---------- trade finder: offers ----------
+
+def _my_asset_ids(ws):
+    from dynasty.workspace import pick_id
+    return set(ws.state.teams[5].players) | {pick_id(p) for p in ws.state.picks[5]}
+
+
+def _offer_target(ws):
+    """The partner's most valuable player: in the fixture league, fair packages for him help in both modes."""
+    return max(ws.state.teams[11].players, key=lambda p: ws.values.get(p, 0))
+
+
+def test_offers_are_fair_and_small(workspace):
+    res = workspace.offers([_offer_target(workspace)], 11)
+    assert 1 <= len(res["packages"]) <= 5 and res["note"] is None
+    mine = _my_asset_ids(workspace)
+    for pkg in res["packages"]:
+        assert 1 <= len(pkg["give"]) <= 3
+        assert pkg["fairness"]["fair"] is True
+        assert all(a["id"] in mine and a["value"] > 0 for a in pkg["give"])
+        assert pkg["why"]
+
+
+def test_offers_winnow_keeps_starters(workspace):
+    from dynasty.workspace import starter_points
+    starters = set(starter_points(workspace.state, 5, workspace._rank_pts())[1])
+    res = workspace.offers([_offer_target(workspace)], 11, mode="winnow")
+    assert res["packages"]
+    assert all(a["id"] not in starters for pkg in res["packages"] for a in pkg["give"])
+
+
+def test_offers_ranked_by_benefit(workspace):
+    for mode in ("winnow", "longterm"):
+        b = [p["benefit"] for p in workspace.offers([_offer_target(workspace)], 11, mode=mode)["packages"]]
+        assert b and b == sorted(b, reverse=True) and b[-1] > 0
+
+
+def test_offers_none_helpful_says_so(workspace, monkeypatch):
+    from dynasty import insights
+    monkeypatch.setattr(insights, "WINNOW_GOOD", 1.0)
+    res = workspace.offers([_offer_target(workspace)], 11)
+    assert res["packages"] == []
+    assert res["note"] == "No fair package from your roster helps you here."
+
+
+def test_offers_nothing_fits(workspace):
+    # The partner's six most valuable players are worth more than any 3 of my assets.
+    ask = sorted(workspace.state.teams[11].players, key=lambda p: -workspace.values.get(p, 0))[:6]
+    res = workspace.offers(ask, 11, mode="longterm")
+    assert res["packages"] == []
+    assert res["note"] == "No fair package from your roster."
+
+
+def test_offers_zero_value_target(workspace):
+    zero = [p for p in workspace.state.teams[11].players
+            if p in workspace.state.players and not workspace.values.get(p)]
+    if not zero:
+        pytest.skip("fixture partner has no zero-value player")
+    res = workspace.offers([zero[0]], 11)
+    assert res["packages"] == []
+    assert res["note"].startswith("Abe has no trade value for")
+
+
+def test_offers_bad_input(workspace):
+    target = _offer_target(workspace)
+    with pytest.raises(ValueError):
+        workspace.offers([target], 5)
+    with pytest.raises(ValueError):
+        workspace.offers([target], 999)
+    with pytest.raises(ValueError):
+        workspace.offers([workspace.state.teams[3].players[0]], 11)
+    with pytest.raises(ValueError):
+        workspace.offers([], 11)
+    with pytest.raises(ValueError):
+        workspace.offers([target], 11, mode="yolo")
+
+
+def test_offers_fast(workspace):
+    t0 = time.time()
+    workspace.offers([_offer_target(workspace)], 11)
+    assert time.time() - t0 < 3
+
+
+def test_offers_offseason(ws_client, monkeypatch):
+    import dynasty.workspace as wsmod
+
+    def offseason(league_id, client):
+        s = load_league_state(league_id, client)
+        s.current_week = 18
+        return s
+
+    monkeypatch.setattr(wsmod, "load_league_state", offseason)
+    from dynasty.projections import SEASON_STATS_URL
+    from tests.conftest import load
+    ws_client.routes[SEASON_STATS_URL.format(season=2026)] = load("stats_12.json")
+    ws = Workspace.load(LEAGUE_ID, 5, ws_client)
+    assert ws.proj is None
+    res = ws.offers([_offer_target(ws)], 11)
+    if res["packages"]:
+        assert all("points/game" in p["why"] for p in res["packages"])
+    else:
+        assert res["note"]

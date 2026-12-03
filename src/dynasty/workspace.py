@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from itertools import combinations
 from statistics import mean, median
 
 from dynasty.client import Client
-from dynasty.insights import CalloutContext, abe_line, callouts, fairness, recommend, share_line
+from dynasty.insights import CalloutContext, _benefit, abe_line, callouts, fairness, recommend, share_line
 from dynasty.league import SLEEPER, LeagueState, Pick, load_league_state
 from dynasty.lineup import optimal_lineup
 from dynasty.playerstats import (games_played, is_dart_throw, physical_percentiles, position_ranks, season_stats,
@@ -22,6 +23,10 @@ SIMS = 3_000
 SEASON_GAMES = 17
 HISTORY_SEASONS = 3
 WEAK_RANK = 9  # of 12: bottom third
+MODES = ("winnow", "longterm")
+OFFER_MAX_PIECES = 3
+OFFER_POOL_BAND = (0.05, 1.10)  # an asset worth outside this share of the target can't be in a fair package
+OFFER_SIMULATED = 20  # closest-to-even fair packages that get a full benefit check
 AGE_CURVES = {"QB": (26, 33), "RB": (23, 26), "WR": (24, 28), "TE": (25, 29), "K": (25, 38)}
 
 
@@ -62,6 +67,7 @@ class Workspace:
     schedule: dict = field(default_factory=dict)
     byes: dict = field(default_factory=dict)
     allowed: dict = field(default_factory=dict)
+    _base_odds_by_n: dict = field(default_factory=dict, repr=False)
 
     # ---------- loading ----------
     @classmethod
@@ -325,3 +331,83 @@ class Workspace:
             "value_delta": value_delta,
             "ppg_delta": ppg_delta,
         }
+
+    # ---------- trade finder ----------
+    def _base_title(self, sims: int) -> float:
+        """The owner's title odds before any trade, simulated with the same number of seasons as the
+        trade being scored, so both sides use the same random draws."""
+        if sims == SIMS and self.base_odds:
+            return self.base_odds[self.my_team].title
+        if sims not in self._base_odds_by_n:
+            self._base_odds_by_n[sims] = simulate(self.state, self.proj, self.sd, n=sims)
+        return self._base_odds_by_n[sims][self.my_team].title
+
+    def _benefit_of(self, after: LeagueState, mode: str, g: list, r: list, sims: int = SIMS) -> tuple[bool, float, str]:
+        """Does the owner gain from `after`? Returns (good, score, why); score is title-odds change
+        (Win-now, in season), starter ppg change (Win-now, offseason) or dynasty value change (Long-term)."""
+        value_delta = roster_value(self.my_team, after, self.values) - roster_value(self.my_team, self.state, self.values)
+        title_delta = ppg_delta = age_delta = None
+        if mode == "longterm":
+            ages_in = [self.state.players[a].age for a in r if isinstance(a, str) and self.state.players[a].age]
+            ages_out = [self.state.players[a].age for a in g if isinstance(a, str) and self.state.players[a].age]
+            age_delta = mean(ages_in) - mean(ages_out) if ages_in and ages_out else None
+            score = value_delta
+        elif self.proj:
+            title_delta = simulate(after, self.proj, self.sd, n=sims)[self.my_team].title - self._base_title(sims)
+            score = title_delta
+        else:
+            ppg_delta = (starter_points(after, self.my_team, self.last_ppg)[0]
+                         - starter_points(self.state, self.my_team, self.last_ppg)[0])
+            score = ppg_delta
+        good, why = _benefit(mode, title_delta, value_delta, age_delta, ppg_delta)
+        return good, score, why
+
+    def offers(self, get: list[str], partner: int, mode: str = "winnow", n: int = 5, sims: int = SIMS) -> dict:
+        """Up to n packages of 1-3 of the owner's assets that are fair for `get` and help the owner."""
+        if mode not in MODES:
+            raise ValueError(f"Unknown mode {mode!r}.")
+        if partner == self.my_team or partner not in self.state.teams:
+            raise ValueError("Pick one other team to trade with.")
+        if not get:
+            raise ValueError("Pick at least one player to get.")
+        r = [self._asset(a, partner) for a in get]
+        target = sum(map(self._asset_value, r))
+        if target <= 0:
+            names = " and ".join(self._label(a) for a in r)
+            return {"packages": [], "note": f"Abe has no trade value for {names}, so it can't size an offer."}
+
+        keep = set(starter_points(self.state, self.my_team, self._rank_pts())[1]) if mode == "winnow" else set()
+        lo, hi = OFFER_POOL_BAND[0] * target, OFFER_POOL_BAND[1] * target
+        candidates = [p for p in self.state.teams[self.my_team].players if p in self.state.players and p not in keep]
+        candidates += list(self.state.picks[self.my_team])
+        pool = [(a, v) for a in candidates if (v := self._asset_value(a)) > 0 and lo <= v <= hi]
+
+        fair = []
+        for k in range(1, OFFER_MAX_PIECES + 1):
+            for combo in combinations(pool, k):
+                f = fairness(sum(v for _, v in combo), target)
+                if f.fair:
+                    fair.append((abs(f.diff), k, combo, f))
+        if not fair:
+            return {"packages": [], "note": "No fair package from your roster."}
+        fair.sort(key=lambda x: (x[0], x[1]))
+
+        weak = set(self._weak_positions(partner))
+        packages = []
+        for _, _, combo, f in fair[:OFFER_SIMULATED]:
+            g = [a for a, _ in combo]
+            after = apply_trade(self.state, Trade(self.my_team, partner, g, r))
+            good, score, why = self._benefit_of(after, mode, g, r, sims)
+            if not good:
+                continue
+            fills = sorted({self.state.players[a].pos for a in g if isinstance(a, str)} & weak)
+            packages.append({
+                "give": [{"id": a if isinstance(a, str) else pick_id(a), "label": self._label(a), "value": v}
+                         for a, v in combo],
+                "give_value": f.give, "get_value": f.get, "fairness": vars(f),
+                "benefit": score, "why": why, "fills_need": fills,
+            })
+        packages.sort(key=lambda p: (-p["benefit"], len(p["give"]), not p["fills_need"]))
+        if not packages:
+            return {"packages": [], "note": "No fair package from your roster helps you here."}
+        return {"packages": packages[:n], "note": None}
