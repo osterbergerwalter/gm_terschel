@@ -1,4 +1,4 @@
-# How to use dynasty-model
+# How to use Abe
 
 Tools for a Sleeper **dynasty** league: see how a trade changes your title
 odds this season and your long-term dynasty value, and build fair trades in a

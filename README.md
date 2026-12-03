@@ -1,8 +1,11 @@
-# dynasty-model
+# Abe
 
-A terminal tool for a Sleeper dynasty league that shows how a proposed trade
-changes a team's playoff and title odds this season (via Monte Carlo
-simulation) next to the change in dynasty value (FantasyCalc).
+*Honest trades for your dynasty league.*
+
+Abe is a trade tool for a Sleeper dynasty league. He shows how a proposed
+trade changes your playoff and title odds this season (via Monte Carlo
+simulation) next to the change in dynasty value (FantasyCalc), and only calls
+a deal worth proposing when it helps you and is fair to the other team.
 
 ## Setup
 

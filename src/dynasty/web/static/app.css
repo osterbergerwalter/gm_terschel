@@ -20,6 +20,7 @@ select, input[type=search], input[type=number] { background: var(--panel); borde
 .top h1 { font-size: 17px; margin: 0; white-space: nowrap; }
 .top { flex-wrap: wrap; }
 .top h1 .sub { font-weight: 400; color: var(--muted); }
+.top h1 .tagline { font-size: 11px; font-weight: 400; font-style: italic; color: var(--muted); margin-left: 4px; }
 .mode button { background: var(--chip); color: var(--text); border-radius: 0; }
 .mode button:first-child { border-radius: 6px 0 0 6px; } .mode button:last-child { border-radius: 0 6px 6px 0; }
 .mode button.on { background: var(--accent); color: #fff; }
