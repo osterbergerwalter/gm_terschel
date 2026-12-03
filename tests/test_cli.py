@@ -183,3 +183,24 @@ def test_free_port_skips_busy_one():
         assert cli.free_port(busy) != busy
     finally:
         s.close()
+
+
+def test_abe_odd_saved_league_data_opens_start_screen(monkeypatch, tmp_path):
+    from fastapi.testclient import TestClient
+
+    from dynasty.settings import save_settings
+
+    monkeypatch.setenv("ABE_HOME", str(tmp_path))
+    monkeypatch.delenv("DYNASTY_LEAGUE_ID", raising=False)
+    monkeypatch.delenv("DYNASTY_TEAM", raising=False)
+    save_settings({"league_id": "123", "roster_id": 1})
+
+    def boom(*a, **k):
+        raise TypeError("'NoneType' object is not subscriptable")
+
+    monkeypatch.setattr(cli, "load_workspace", boom)
+    calls = _serve_spy(monkeypatch)
+    r = runner.invoke(cli.abe_app, ["--no-open"])
+    assert r.exit_code == 0, r.output
+    status = TestClient(calls["app"]).get("/api/setup/status").json()
+    assert status["ready"] is False and "Pick it again" in status["error"]

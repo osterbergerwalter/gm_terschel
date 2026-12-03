@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import re
 from pathlib import Path
 from typing import Callable
@@ -18,6 +19,7 @@ from dynasty.simulate import in_season
 from dynasty.values import describe, value_settings
 from dynasty.workspace import Workspace
 
+log = logging.getLogger("abe")
 STATIC = Path(__file__).parent / "static"
 HEADSHOT_URL = "https://sleepercdn.com/content/nfl/players/thumb/{pid}.jpg"
 _HEADSHOTS: dict[str, bytes] = {}  # successes only, so a network blip isn't remembered
@@ -130,15 +132,19 @@ def create_app(ws: Workspace | None, reload: Callable[[], Workspace] | None = No
     @app.post("/api/refresh")
     def refresh():
         _ws()
+        choice = holder["choice"]
+        if not (loader and choice) and not reload:
+            raise HTTPException(400, "Refresh isn't available")
         try:
-            if loader and holder["choice"]:
-                holder["ws"] = loader(*holder["choice"], refresh=True)
-            elif reload:
-                holder["ws"] = reload()
-            else:
-                raise HTTPException(400, "Refresh isn't available")
+            ws_new = loader(*choice, refresh=True) if loader and choice else reload()
         except DataError as e:
             raise HTTPException(502, f"Couldn't reach Sleeper or FantasyCalc: {e}")
+        except Exception as e:  # odd league data shouldn't surface as a bare 500
+            log.exception("refresh failed")
+            raise HTTPException(502, f"Couldn't refresh this league ({type(e).__name__}: {e}).")
+        if holder["choice"] != choice:  # the user switched league while this was loading
+            raise HTTPException(409, "You switched league while refreshing; nothing to do.")
+        holder["ws"] = ws_new
         return {"ok": True}
 
     # ---------- start screen ----------
@@ -172,6 +178,9 @@ def create_app(ws: Workspace | None, reload: Callable[[], Workspace] | None = No
             ws_new = loader(s.league_id, s.roster_id)
         except (DataError, ValueError, KeyError) as e:
             raise HTTPException(502, f"Couldn't load that league: {e}")
+        except Exception as e:  # odd league data: say so instead of a bare 500
+            log.exception("loading league %s failed", s.league_id)
+            raise HTTPException(502, f"Couldn't load that league ({type(e).__name__}: {e}).")
         holder.update(ws=ws_new, error=None, choice=(s.league_id, s.roster_id))
         save_settings({"league_id": s.league_id, "roster_id": s.roster_id})
         return {"ok": True}

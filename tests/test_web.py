@@ -149,3 +149,42 @@ def test_picks_need_setup(setup_api):
 def test_page_files_revalidate(api):
     assert api.get("/").headers["cache-control"] == "no-cache"
     assert api.get("/static/app.js").headers["cache-control"] == "no-cache"
+
+
+def test_late_refresh_does_not_undo_league_switch(tmp_path, monkeypatch, workspace):
+    import threading
+
+    monkeypatch.setenv("ABE_HOME", str(tmp_path))
+    started, release = threading.Event(), threading.Event()
+    old, new = object(), workspace
+
+    def loader(league_id, roster_id, refresh=False):
+        if refresh:  # the slow refresh of the old league
+            started.set()
+            release.wait(5)
+            return old
+        return new
+
+    c = TestClient(create_app(workspace, loader=loader, choice=("111", 1)))
+    out = {}
+    t = threading.Thread(target=lambda: out.update(r=c.post("/api/refresh")))
+    t.start()
+    assert started.wait(5)
+    assert c.post("/api/setup", json={"league_id": "222", "roster_id": 5}).status_code == 200
+    release.set()
+    t.join(5)
+    assert out["r"].status_code == 409
+    assert c.get("/api/meta").json()["my_team"] == 5  # still the new league's workspace
+
+
+def test_unexpected_load_errors_get_a_message(tmp_path, monkeypatch, workspace):
+    monkeypatch.setenv("ABE_HOME", str(tmp_path))
+
+    def loader(league_id, roster_id, refresh=False):
+        raise TypeError("'NoneType' object is not subscriptable")
+
+    c = TestClient(create_app(workspace, loader=loader, choice=("1", 5)), raise_server_exceptions=False)
+    r = c.post("/api/setup", json={"league_id": "1", "roster_id": 1})
+    assert r.status_code == 502 and "Couldn't load that league" in r.json()["detail"]
+    r = c.post("/api/refresh")
+    assert r.status_code == 502 and "Couldn't refresh" in r.json()["detail"]

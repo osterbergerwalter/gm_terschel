@@ -224,7 +224,7 @@ def _serve(league: str | None, team: str | None, port: int, open_browser: bool, 
         console.print("Loading league data (first run takes ~20 s while it downloads)…")
         try:
             ws = load_workspace(*choice, refresh=refresh)
-        except (DataError, ValueError, KeyError) as e:
+        except Exception as e:  # any failure on a saved league falls back to the start screen
             if league and team:
                 console.print(f"[red]{e}[/red]")
                 raise typer.Exit(1)
