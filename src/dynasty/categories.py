@@ -16,9 +16,9 @@ BREAKOUT_GAMES = 6     # games played before a breakout can count
 BREAKOUT_RATIO = 1.50  # last 3 games at least 50% above his earlier average...
 BREAKOUT_PTS = 6.0     # ...and at least 6 points per game higher...
 ESTABLISHED = 12       # ...and not already a top-12 value at his position
-OUTPERFORM_TOP = 24    # outperforming: top 24 at his position in points per game...
-OUTPERFORM_GAP = 6     # ...at least 6 spots better than his rest-of-season projection rank...
-OUTPERFORM_GAMES = 6   # ...over at least 6 games
+OUTPERFORM_TOP = 24    # outperforming: top 24 at his position in points per game (underperforming:
+OUTPERFORM_GAP = 6     # top 24 by projection), at least 6 spots better than the other rank,
+OUTPERFORM_GAMES = 6   # over at least 6 games
 MARKET_GAP = 12        # buy low / sell high: production and value ranks at least 12 spots apart
 MISSED_GAMES = 5       # injury risk: missed 5+ games...
 MISSED_SEASONS = 2     # ...in at least 2 recent seasons,
@@ -67,9 +67,11 @@ def player_labels(*, pos: str, age: float | None, depth: int | None, trend_pct: 
             out.append("buy_low")
         if value_rank <= RELEVANT and prod_rank - value_rank >= MARKET_GAP and not young:
             out.append("sell_high")
-    if (pos in STUD_POSITIONS and ppg_rank and ros_rank and ppg_rank <= OUTPERFORM_TOP
-            and ros_rank - ppg_rank >= OUTPERFORM_GAP and len(played) >= OUTPERFORM_GAMES):
-        out.append("outperforming")
+    if pos in STUD_POSITIONS and ppg_rank and ros_rank and len(played) >= OUTPERFORM_GAMES:
+        if ppg_rank <= OUTPERFORM_TOP and ros_rank - ppg_rank >= OUTPERFORM_GAP:
+            out.append("outperforming")
+        if ros_rank <= OUTPERFORM_TOP and ppg_rank - ros_rank >= OUTPERFORM_GAP:
+            out.append("underperforming")
     if games and pos in STUD_POSITIONS:  # kickers miss games by being cut, not hurt
         first = season - (years_exp or 0)  # his rookie season
         missed = {yr: SEASON_GAMES - gp for yr, gp in games.items() if yr >= first}
