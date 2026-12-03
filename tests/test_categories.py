@@ -3,7 +3,7 @@ from dynasty.categories import player_labels
 
 def labels(**kw):
     base = dict(pos="WR", age=25.0, depth=1, trend_pct=0.0, weekly=[], prod_rank=None,
-                value_rank=None, games=None, years_exp=3, season=2026)
+                value_rank=None, games=None, years_exp=3, season=2026, past_top=None)
     return player_labels(**(base | kw))
 
 
@@ -67,3 +67,20 @@ def test_stud_is_top_six_by_value_and_production():
     assert "stud" not in labels(prod_rank=1, value_rank=7)
     assert "stud" not in labels(prod_rank=None, value_rank=1)
     assert "stud" not in labels(pos="DB", prod_rank=1, value_rank=1)
+
+
+def test_potential_stud_is_young_valued_elite_not_producing_yet():
+    assert "potential_stud" in labels(pos="RB", age=23.5, value_rank=5, prod_rank=17)
+    assert "potential_stud" in labels(pos="RB", age=22.0, value_rank=12, prod_rank=None)
+    assert "potential_stud" not in labels(pos="RB", age=24.0, value_rank=5, prod_rank=17)  # past first peak year
+    assert "potential_stud" not in labels(pos="RB", age=22.0, value_rank=13, prod_rank=40)
+    assert "potential_stud" not in labels(pos="RB", age=22.0, value_rank=3, prod_rank=4)  # already a stud
+    # a young player is never "sell high" at the same time
+    assert "sell_high" not in labels(pos="RB", age=23.5, value_rank=5, prod_rank=17)
+    assert "sell_high" in labels(pos="RB", age=24.0, value_rank=5, prod_rank=17)
+
+
+def test_previous_stud_needs_a_past_top_finish_and_not_a_stud_now():
+    assert "previous_stud" in labels(past_top=[2024])
+    assert "previous_stud" not in labels(past_top=[])
+    assert "previous_stud" not in labels(past_top=[2024], prod_rank=2, value_rank=3)

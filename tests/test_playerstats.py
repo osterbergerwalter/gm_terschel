@@ -103,3 +103,21 @@ def test_usage_percentiles_skip_kickers(state):
     ks = [p.id for p in state.players.values() if p.pos == "K"][:2]
     stats = {k: SeasonStats(5, 8.0, None, 0.0, 0.0, []) for k in ks}
     assert all(v is None for k in ks for v in usage_percentiles(stats, state)[k].values())
+
+
+def test_past_top_finishes(state):
+    from dynasty.playerstats import past_top_finishes
+    from dynasty.projections import SEASON_STATS_URL
+    from tests.conftest import FakeClient
+
+    rbs = [p.id for p in state.players.values() if p.pos == "RB"][:9]
+    qb = next(p.id for p in state.players.values() if p.pos == "QB")
+    # RB i scores (10 - i) touchdowns' worth per game; the 7th..9th miss the top 6
+    rows = [{"player_id": pid, "stats": {"gp": 10, "rush_td": 10 * (10 - i)}} for i, pid in enumerate(rbs)]
+    rows[0]["stats"]["gp"] = 7  # best per game, but too few games to count
+    rows.append({"player_id": qb, "stats": {"gp": 12, "pass_td": 1}})
+    others = [p.id for p in state.players.values() if p.pos == "WR"][:3]
+    rows += [{"player_id": pid, "stats": {"gp": 17}} for pid in others]  # games only, no points
+    client = FakeClient({SEASON_STATS_URL.format(season=2025): rows})
+    top = past_top_finishes(client, [2025], state)
+    assert {pid for pid, yrs in top.items() if 2025 in yrs} == set(rbs[1:7]) | {qb}

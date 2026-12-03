@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 from dynasty.client import Client
 from dynasty.league import LeagueState
-from dynasty.projections import PAST_MAX_AGE, PROJ_URL, STATS_URL, _rows
+from dynasty.projections import PAST_MAX_AGE, PROJ_URL, SEASON_STATS_URL, STATS_URL, _rows
 from dynasty.scoring import score
 
 
@@ -126,12 +126,29 @@ def physical_percentiles(raw_players: dict[str, dict]) -> dict[str, tuple[float 
 
 
 def games_played(client: Client, seasons: list[int]) -> dict[str, dict[int, int]]:
-    from dynasty.projections import SEASON_STATS_URL
-
     out: dict[str, dict[int, int]] = {}
     for season in seasons:
         for r in _rows(client, SEASON_STATS_URL.format(season=season), PAST_MAX_AGE):
             out.setdefault(r["player_id"], {})[season] = int((r["stats"] or {}).get("gp", 0) or 0)
+    return out
+
+
+def past_top_finishes(client: Client, seasons: list[int], state: LeagueState,
+                      top: int = 6, min_gp: int = 8) -> dict[str, list[int]]:
+    """Seasons each player finished in his position's top `top` by points per game (league scoring),
+    among players with at least `min_gp` games. Positions come from today's player list."""
+    out: dict[str, list[int]] = {}
+    for season in seasons:
+        by_pos: dict[str, list[tuple[float, str]]] = {}
+        for r in _rows(client, SEASON_STATS_URL.format(season=season), PAST_MAX_AGE):
+            st, p = r["stats"] or {}, state.players.get(r["player_id"])
+            gp = int(st.get("gp", 0) or 0)
+            pts = score(st, state.scoring) if p is not None and gp >= min_gp else 0.0
+            if pts > 0:  # rows with no scoring stats can't rank anyone
+                by_pos.setdefault(p.pos, []).append((pts / gp, p.id))
+        for items in by_pos.values():
+            for _, pid in sorted(items, reverse=True)[:top]:
+                out.setdefault(pid, []).append(season)
     return out
 
 

@@ -11,7 +11,7 @@ from dynasty.client import Client
 from dynasty.insights import FAIR_BAND, CalloutContext, _benefit, abe_line, callouts, fairness, recommend, share_line
 from dynasty.league import SLEEPER, LeagueState, Pick, load_league_state
 from dynasty.lineup import optimal_lineup
-from dynasty.playerstats import (games_played, is_dart_throw, physical_percentiles, position_ranks, season_stats,
+from dynasty.playerstats import (games_played, is_dart_throw, past_top_finishes, physical_percentiles, position_ranks, season_stats,
                                  usage_percentiles)
 from dynasty.projections import (PAST_MAX_AGE, PROJ_URL, STATS_URL, NoProjections, _rows, fit_residual_sd,
                                  last_season_ppg, weekly_projections)
@@ -71,6 +71,7 @@ class Workspace:
     ros_ppg: dict[str, float | None] = field(default_factory=dict)
     usage: dict[str, dict] = field(default_factory=dict)
     last_ppg: dict[str, float] = field(default_factory=dict)
+    past_top: dict[str, list[int]] = field(default_factory=dict)  # past seasons finished top 6 at the position
     schedule: dict = field(default_factory=dict)
     byes: dict = field(default_factory=dict)
     allowed: dict = field(default_factory=dict)
@@ -89,6 +90,7 @@ class Workspace:
             stats=season_stats(state, client, scored),
             history=games_played(client, list(range(state.season - HISTORY_SEASONS, state.season))),
         )
+        ws.past_top = past_top_finishes(client, list(range(state.season - HISTORY_SEASONS, state.season)), state)
         stat_rows = {w: _rows(client, STATS_URL.format(season=state.season, week=w), PAST_MAX_AGE) for w in scored}
         ws.allowed = points_allowed(stat_rows, state)
         ws.usage = usage_percentiles(ws.stats, state)
@@ -171,7 +173,8 @@ class Workspace:
             pos=p.pos, age=p.age, depth=p.depth, trend_pct=self._trend_pct(pid),
             weekly=st.weekly if st else [], value_rank=ranks["value"].get(pid),
             prod_rank=(ranks["ros"] if self.proj else ranks["ppg"]).get(pid),
-            games=self.history.get(pid), years_exp=p.years_exp, season=self.state.season)
+            games=self.history.get(pid), years_exp=p.years_exp, season=self.state.season,
+            past_top=self.past_top.get(pid))
 
     def board(self, mode: str = "winnow") -> list[dict]:
         rows = []
