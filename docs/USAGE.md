@@ -110,6 +110,30 @@ Click a player's name to see:
    stamp. Your own verdict (Pass, Counter…) stays off the card. Use **Copy
    image** to paste it, or **Download** to save it.
 
+### Let Abe build offers (trade finder)
+
+Abe can put together fair offers for you instead of you trying packages one
+at a time. Every offer he shows is fair (values within 10%) and passes the
+same "does it help you" test as the recommendation. If nothing does, he
+says so instead of padding the list.
+
+- **Find offers**, for a player you want: in his profile, or under **You
+  get** once you've added players. Abe lists up to 5 packages of 1–3 of your
+  players and picks, best for you first. In Win-now he never offers your
+  current starters. **Load** puts the package in **You give**.
+- **I need a … Find**, at the top of the trade panel: pick QB, RB, WR or TE.
+  Abe looks at every other team for a player who improves your lineup at
+  that position. In Win-now that means scoring more than your worst starter
+  there; in Long-term, more value than your best player there, or 2+ years
+  younger at 80% of the value. He lists up to 8 deals, each with its best
+  fair package. **Load** sets the partner and both sides.
+
+An offer tagged **fills their need** gives the other team a position they're
+thin at, which makes it easier to accept. The numbers in both lists are
+the ones the trade panel shows when you load the deal. In Win-now during the
+season, Abe simulates only the 20 fair packages closest to even for each
+player, and says so when none of those help.
+
 ### Find trade partners (League map tab)
 
 One dot per team. Across: total dynasty value (players plus picks). Up:

@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from itertools import combinations
 from statistics import mean, median
 
 from dynasty.client import Client
-from dynasty.insights import CalloutContext, abe_line, callouts, fairness, recommend, share_line
+from dynasty.insights import FAIR_BAND, CalloutContext, _benefit, abe_line, callouts, fairness, recommend, share_line
 from dynasty.league import SLEEPER, LeagueState, Pick, load_league_state
 from dynasty.lineup import optimal_lineup
 from dynasty.playerstats import (games_played, is_dart_throw, physical_percentiles, position_ranks, season_stats,
@@ -22,6 +23,17 @@ SIMS = 3_000
 SEASON_GAMES = 17
 HISTORY_SEASONS = 3
 WEAK_RANK = 9  # of 12: bottom third
+MODES = ("winnow", "longterm")
+OFFER_MAX_PIECES = 3
+# An asset worth more than this share of the target can't be in a fair package; below the low end it's noise.
+OFFER_POOL_BAND = (0.05, 1 / (1 - FAIR_BAND))
+OFFER_SIMULATED = 20  # Win-now: closest-to-even fair packages that get a full benefit check (each copies the league)
+FINDER_POSITIONS = ("QB", "RB", "WR", "TE")
+FINDER_TARGETS = 12  # most-improving targets scored per search
+FINDER_SIMS = 1_000
+FINDER_RECHECK = 3  # quick-simulation packages per target re-checked at the full simulation
+LONGTERM_YOUNGER = 2.0  # years younger that makes a slightly cheaper player an upgrade for a long-term build
+LONGTERM_YOUNGER_VALUE = 0.8
 AGE_CURVES = {"QB": (26, 33), "RB": (23, 26), "WR": (24, 28), "TE": (25, 29), "K": (25, 38)}
 
 
@@ -62,6 +74,7 @@ class Workspace:
     schedule: dict = field(default_factory=dict)
     byes: dict = field(default_factory=dict)
     allowed: dict = field(default_factory=dict)
+    _base_odds_by_n: dict = field(default_factory=dict, repr=False)
 
     # ---------- loading ----------
     @classmethod
@@ -325,3 +338,156 @@ class Workspace:
             "value_delta": value_delta,
             "ppg_delta": ppg_delta,
         }
+
+    # ---------- trade finder ----------
+    def _base_title(self, sims: int) -> float:
+        """The owner's title odds before any trade, simulated with the same number of seasons as the
+        trade being scored, so both sides use the same random draws."""
+        if sims == SIMS and self.base_odds:
+            return self.base_odds[self.my_team].title
+        if sims not in self._base_odds_by_n:
+            self._base_odds_by_n[sims] = simulate(self.state, self.proj, self.sd, n=sims)
+        return self._base_odds_by_n[sims][self.my_team].title
+
+    def _benefit_of(self, mode: str, g: list, r: list, partner: int, sims: int = SIMS) -> tuple[bool, float, str]:
+        """Does the owner gain from giving g for r? Returns (good, score, why); score is title-odds change
+        (Win-now, in season), starter ppg change (Win-now, offseason) or dynasty value change (Long-term)."""
+        title_delta = ppg_delta = age_delta = None
+        # A trade moves assets but changes no asset's value (pick values depend on the original team), so the
+        # change in roster value is what you get minus what you give, with no need to copy the league.
+        value_delta = sum(map(self._asset_value, r)) - sum(map(self._asset_value, g))
+        if mode == "longterm":
+            ages_in = [self.state.players[a].age for a in r if isinstance(a, str) and self.state.players[a].age]
+            ages_out = [self.state.players[a].age for a in g if isinstance(a, str) and self.state.players[a].age]
+            age_delta = mean(ages_in) - mean(ages_out) if ages_in and ages_out else None
+            score = value_delta
+        else:
+            after = apply_trade(self.state, Trade(self.my_team, partner, g, r))
+            if self.proj:
+                title_delta = simulate(after, self.proj, self.sd, n=sims)[self.my_team].title - self._base_title(sims)
+                score = title_delta
+            else:
+                ppg_delta = (starter_points(after, self.my_team, self.last_ppg)[0]
+                             - starter_points(self.state, self.my_team, self.last_ppg)[0])
+                score = ppg_delta
+        good, why = _benefit(mode, title_delta, value_delta, age_delta, ppg_delta)
+        return good, score, why
+
+    def offers(self, get: list[str], partner: int, mode: str = "winnow", n: int = 5, sims: int = SIMS) -> dict:
+        """Up to n packages of 1-3 of the owner's assets that are fair for `get` and help the owner."""
+        if mode not in MODES:
+            raise ValueError(f"Unknown mode {mode!r}.")
+        if partner == self.my_team or partner not in self.state.teams:
+            raise ValueError("Pick one other team to trade with.")
+        if not get:
+            raise ValueError("Pick at least one player to get.")
+        if len(set(get)) != len(get):
+            raise ValueError("The same player or pick is in the trade twice.")
+        r = [self._asset(a, partner) for a in get]
+        target = sum(map(self._asset_value, r))
+        if target <= 0:
+            names = " and ".join(self._label(a) for a in r)
+            return {"packages": [], "note": f"Abe has no trade value for {names}, so it can't size an offer."}
+
+        keep = set(starter_points(self.state, self.my_team, self._rank_pts())[1]) if mode == "winnow" else set()
+        lo, hi = OFFER_POOL_BAND[0] * target, OFFER_POOL_BAND[1] * target
+        candidates = [p for p in self.state.teams[self.my_team].players if p in self.state.players and p not in keep]
+        candidates += list(self.state.picks[self.my_team])
+        pool = [(a, v) for a in candidates if (v := self._asset_value(a)) > 0 and lo <= v <= hi]
+
+        fair = []
+        for k in range(1, OFFER_MAX_PIECES + 1):
+            for combo in combinations(pool, k):
+                f = fairness(sum(v for _, v in combo), target)
+                if f.fair:
+                    fair.append((abs(f.diff), k, combo, f))
+        if not fair:
+            return {"packages": [], "note": "No fair package from your roster."}
+        fair.sort(key=lambda x: (x[0], x[1]))
+
+        # Long-term scoring is arithmetic, so every fair package is checked. Win-now copies the league (and
+        # simulates in season) per package, so only the closest to even are checked.
+        checked = fair if mode == "longterm" else fair[:OFFER_SIMULATED]
+        weak = set(self._weak_positions(partner))
+        packages = []
+        for _, _, combo, f in checked:
+            g = [a for a, _ in combo]
+            good, score, why = self._benefit_of(mode, g, r, partner, sims)
+            if not good:
+                continue
+            fills = sorted({self.state.players[a].pos for a in g if isinstance(a, str)} & weak)
+            packages.append({
+                "give": [{"id": a if isinstance(a, str) else pick_id(a), "label": self._label(a), "value": v}
+                         for a, v in combo],
+                "give_value": f.give, "get_value": f.get, "fairness": vars(f),
+                "benefit": score, "why": why, "fills_need": fills,
+            })
+        packages.sort(key=lambda p: (-p["benefit"], len(p["give"]), not p["fills_need"]))
+        if not packages:
+            if len(checked) < len(fair):
+                return {"packages": [], "note": f"None of the {len(checked)} fair packages closest to even helps you."}
+            return {"packages": [], "note": "No fair package from your roster helps you here."}
+        return {"packages": packages[:n], "note": None}
+
+    def _upgrade_margin(self, pid: str, pos: str, mode: str, mine: list[str]) -> float | None:
+        """How much `pid` improves the owner at `pos` (the spec's "improves your lineup"), or None."""
+        p = self.state.players[pid]
+        if mode == "winnow":
+            pts = self._rank_pts()
+            ppg = pts.get(pid)
+            if not ppg:
+                return None
+            _, starters = starter_points(self.state, self.my_team, pts)
+            at_pos = [pts.get(s, 0.0) for s in starters if self.state.players[s].pos == pos]
+            worst = min(at_pos) if at_pos else 0.0
+            return ppg - worst if ppg > worst else None
+        value = self.values.get(pid, 0.0)
+        if not value:
+            return None
+        if not mine:
+            return value
+        best = max(mine, key=lambda m: self.values.get(m, 0.0))
+        best_v, best_age = self.values.get(best, 0.0), self.state.players[best].age
+        if value > best_v:
+            return value - best_v
+        if (p.age and best_age and best_age - p.age >= LONGTERM_YOUNGER
+                and value >= LONGTERM_YOUNGER_VALUE * best_v):
+            return value - best_v  # negative: ranks after true value upgrades
+        return None
+
+    def find_upgrades(self, pos: str, mode: str = "winnow", n: int = 8) -> dict:
+        """Up to n deals, across every other team, for a player at `pos` who improves the owner,
+        each paired with its best fair package."""
+        if pos not in FINDER_POSITIONS:
+            raise ValueError(f"Pick one of {', '.join(FINDER_POSITIONS)}.")
+        if mode not in MODES:
+            raise ValueError(f"Unknown mode {mode!r}.")
+        mine = [m for m in self.state.teams[self.my_team].players
+                if m in self.state.players and self.state.players[m].pos == pos]
+        targets = []
+        for rid, team in self.state.teams.items():
+            if rid == self.my_team:
+                continue
+            for pid in team.players:
+                if pid in self.state.players and self.state.players[pid].pos == pos:
+                    margin = self._upgrade_margin(pid, pos, mode, mine)
+                    if margin is not None:
+                        targets.append((margin, pid, rid))
+        targets.sort(key=lambda t: -t[0])
+
+        deals = []
+        for _, pid, rid in targets[:FINDER_TARGETS]:
+            # A quick simulation picks each target's best few packages; the first that still helps at the
+            # full simulation is shown, with the numbers the trade evaluation will give when it's loaded.
+            res = self.offers([pid], rid, mode, n=FINDER_RECHECK, sims=FINDER_SIMS)
+            for pkg in res["packages"]:
+                g = [self._asset(a["id"], self.my_team) for a in pkg["give"]]
+                good, score, why = self._benefit_of(mode, g, [pid], rid, SIMS)
+                if good:
+                    deals.append({"target": self._row(pid), "partner": rid, "partner_name": self.state.teams[rid].name,
+                                  "package": pkg | {"benefit": score, "why": why}})
+                    break
+        deals.sort(key=lambda d: -d["package"]["benefit"])
+        if not deals:
+            return {"deals": [], "note": f"No fair upgrade at {pos} right now."}
+        return {"deals": deals[:n], "note": None}

@@ -188,3 +188,45 @@ def test_unexpected_load_errors_get_a_message(tmp_path, monkeypatch, workspace):
     assert r.status_code == 502 and "Couldn't load that league" in r.json()["detail"]
     r = c.post("/api/refresh")
     assert r.status_code == 502 and "Couldn't refresh" in r.json()["detail"]
+
+
+# ---------- trade finder ----------
+def _top_partner_player(ws):
+    return max(ws.state.teams[11].players, key=lambda p: ws.values.get(p, 0))
+
+
+def test_offers_route(api, workspace):
+    r = api.post("/api/offers", json={"get": [_top_partner_player(workspace)], "partner": 11, "mode": "winnow"})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["packages"] and body["note"] is None
+    assert {"give", "give_value", "get_value", "fairness", "benefit", "why", "fills_need"} <= set(body["packages"][0])
+
+
+def test_offers_route_bad_input(api, workspace):
+    target = _top_partner_player(workspace)
+    assert api.post("/api/offers", json={"get": [target], "partner": 5}).status_code == 400
+    assert api.post("/api/offers", json={"get": [target], "partner": 11, "mode": "yolo"}).status_code == 400
+    assert api.post("/api/offers", json={"get": [], "partner": 11}).status_code == 400
+
+
+def test_offers_need_setup(setup_api):
+    c, _ = setup_api
+    assert c.post("/api/offers", json={"get": ["1"], "partner": 11}).status_code == 409
+
+
+def test_finder_route(api):
+    r = api.get("/api/finder?pos=TE&mode=longterm")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["deals"] and {"target", "partner", "partner_name", "package"} <= set(body["deals"][0])
+
+
+def test_finder_bad_input(api):
+    assert api.get("/api/finder?pos=K").status_code == 400
+    assert api.get("/api/finder?pos=RB&mode=yolo").status_code == 400
+
+
+def test_finder_needs_setup(setup_api):
+    c, _ = setup_api
+    assert c.get("/api/finder?pos=RB").status_code == 409

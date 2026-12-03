@@ -46,6 +46,12 @@ class TradeIn(BaseModel):
     mode: str = "winnow"
 
 
+class OffersIn(BaseModel):
+    get: list[str] = []
+    partner: int
+    mode: str = "winnow"
+
+
 def create_app(ws: Workspace | None, reload: Callable[[], Workspace] | None = None,
                loader: Callable[..., Workspace] | None = None, lookup_client: Client | None = None,
                error: str | None = None, choice: tuple[str, int] | None = None) -> FastAPI:
@@ -126,6 +132,22 @@ def create_app(ws: Workspace | None, reload: Callable[[], Workspace] | None = No
     def evaluate(t: TradeIn):
         try:
             return _ws().evaluate(t.give, t.get, t.partner, t.mode)
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+
+    @app.post("/api/offers")
+    def offers(o: OffersIn):
+        w = _ws()
+        try:
+            return w.offers(o.get, o.partner, o.mode)
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+
+    @app.get("/api/finder")
+    def finder(pos: str, mode: str = "winnow"):
+        w = _ws()
+        try:
+            return w.find_upgrades(pos, mode)
         except ValueError as e:
             raise HTTPException(400, str(e))
 
