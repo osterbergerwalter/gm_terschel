@@ -71,7 +71,7 @@ class Workspace:
         scored = list(range(1, state.last_scored_week + 1))
         ws = cls(
             state=state, my_team=my_team,
-            values=load_values(client), market=load_market(client),
+            values=load_values(client, state), market=load_market(client, state),
             pct=physical_percentiles(raw),
             stats=season_stats(state, client, scored),
             history=games_played(client, list(range(state.season - HISTORY_SEASONS, state.season))),

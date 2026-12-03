@@ -312,7 +312,13 @@ $("#refresh").addEventListener("click", async () => {
 });
 
 async function init() {
+  const status = await api("/api/setup/status");
+  if (!status.ready) { showSetup(status.error); return; }
   S.meta = await api("/api/meta");
+  const vt = $("#values-tag");
+  vt.hidden = !S.meta.values;
+  vt.textContent = `Values: ${S.meta.values}`;
+  vt.title = "FantasyCalc trade values for this league's format";
   const mine = S.meta.teams.find((t) => t.id === S.meta.my_team);
   $("#status").textContent = `${mine ? mine.name : ""} · ${S.meta.season} week ${S.meta.week}${S.meta.in_season ? "" : " · odds unavailable"}`;
   const tep = $("#tep");

@@ -147,6 +147,14 @@ function wrapText(ctx, text, x, y, maxW, lineH, maxLines = 2) {
   lines.forEach((l, i) => ctx.fillText(l, x, y + i * lineH));
 }
 
+// Shorten text to fit a pixel width, cutting on whole characters (keeps emoji intact).
+function fit(ctx, text, maxW) {
+  if (ctx.measureText(text).width <= maxW) return text;
+  const chars = [...text];
+  while (chars.length && ctx.measureText(chars.join("") + "…").width > maxW) chars.pop();
+  return chars.join("").trimEnd() + "…";
+}
+
 async function drawCard(r) {
   const W = 1200, H = 630, c = document.createElement("canvas");
   c.width = W; c.height = H;
@@ -171,7 +179,8 @@ async function drawCard(r) {
   const column = (x, title, color, assets) => {
     ctx.fillStyle = C.panel; ctx.beginPath(); ctx.roundRect(x, 100, 540, 300, 14); ctx.fill();
     ctx.fillStyle = color; ctx.font = font(700, 15);
-    ctx.fillText(`${title.toUpperCase()} SENDS`.slice(0, 44), x + 22, 132);
+    const suffix = " SENDS";
+    ctx.fillText(fit(ctx, title.toUpperCase(), 496 - ctx.measureText(suffix).width) + suffix, x + 22, 132);
     const shown = assets.slice(0, 4);
     shown.forEach((a, i) => {
       const y = 150 + i * 58;
@@ -181,8 +190,10 @@ async function drawCard(r) {
       if (img) { ctx.clip(); const s = Math.max(44 / img.width, 44 / img.height); const w = img.width * s, h = img.height * s; ctx.drawImage(img, x + 46 - w / 2, y + 24 - h / 2, w, h); }
       else if (!isPlayer(a.id)) { ctx.fillStyle = C.muted; ctx.font = font(700, 13); ctx.textAlign = "center"; ctx.fillText("PICK", x + 46, y + 29); ctx.textAlign = "left"; }
       ctx.restore();
+      ctx.font = font(400, 18);
+      const valueW = ctx.measureText(int(a.value)).width;
       ctx.fillStyle = C.text; ctx.font = font(600, 21);
-      const label = a.label.length > 30 ? a.label.slice(0, 29) + "…" : a.label;
+      const label = fit(ctx, a.label, 518 - 82 - valueW - 16);
       ctx.fillText(label, x + 82, y + 31);
       ctx.fillStyle = C.muted; ctx.font = font(400, 18); ctx.textAlign = "right";
       ctx.fillText(int(a.value), x + 518, y + 31); ctx.textAlign = "left";

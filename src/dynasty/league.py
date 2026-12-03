@@ -59,6 +59,8 @@ class LeagueState:
     players: dict[str, Player]
     picks: dict[int, list[Pick]]
     schedule: dict[int, list[tuple[int, int]]]
+    league_type: int = 2   # Sleeper settings.type: 0 redraft, 1 keeper, 2 dynasty
+    n_teams: int = 12
 
     @property
     def regular_season_end(self) -> int:
@@ -163,4 +165,6 @@ def load_league_state(league_id: str, client: Client) -> LeagueState:
         players=players,
         picks=picks,
         schedule=schedule,
+        league_type=int(settings.get("type") or 0),
+        n_teams=int(league.get("total_rosters") or len(teams)),
     )

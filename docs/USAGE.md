@@ -5,36 +5,39 @@ odds this season and your long-term dynasty value, and build fair trades in a
 browser workspace.
 
 Everything runs on your own computer. League data is downloaded from Sleeper
-and FantasyCalc and cached in `data/cache/`, which is never committed.
+and FantasyCalc and cached in `~/.abe/cache/`.
 
-## 1. One-time setup
+## 1. Setup
 
-1. Install [uv](https://docs.astral.sh/uv/) (it installs Python and the
-   project's packages for you).
-2. Clone the repo and open a terminal in it.
-3. Tell the tool which league and team are yours. Add these two lines to
-   `~/.zshrc` (or `~/.bashrc`), then open a new terminal:
+1. Install [uv](https://docs.astral.sh/uv/) once (see the README for the
+   one-line install).
+2. Start Abe:
 
    ```bash
-   export DYNASTY_LEAGUE_ID=<your Sleeper league id>
-   export DYNASTY_TEAM=<your roster id, team name or Sleeper username>
+   uvx --from https://github.com/osterbergerwalter/gm_terschel/archive/refs/heads/main.zip abe
    ```
 
-   The league id is the number in your league's Sleeper URL
-   (`sleeper.com/leagues/<id>/...`). You can also pass `--league` and
-   `--team` on any command instead.
+   This needs no git. Add `--refresh` after `uvx` to pick up a newer
+   version of Abe. (From a clone of this repo, `uv run abe` does the same.)
+3. The first time, type your Sleeper username, then pick your league and
+   your team. Abe saves the choice in `~/.abe/settings.json` and opens
+   straight to your league next time. **Switch league** in the header goes
+   back to this screen.
 
-The first run downloads everything and takes about 20 seconds. After that,
-cached data makes it fast. Add `--refresh` (or click **Refresh** in the
-workspace) after trades, waiver moves or a new week of games.
+Abe matches trade values to your league's format: dynasty (or keeper) vs
+redraft, superflex vs 1 QB, number of teams, and PPR, half PPR or standard.
+The header shows which format it's using.
+
+The first load of a league takes about 20 seconds while it downloads. After
+that, cached data makes it fast. Click **Refresh** after trades, waiver moves
+or a new week of games. If port 8765 is busy, Abe uses the next free one.
+
+Skipping the start screen: set `DYNASTY_LEAGUE_ID` and `DYNASTY_TEAM` (or pass
+`--league` and `--team`).
 
 ## 2. The trade workspace (recommended)
 
-```bash
-uv run dynasty web
-```
-
-This opens http://127.0.0.1:8765/ in your browser. Stop it with Ctrl+C.
+Abe opens http://127.0.0.1:8765/ in your browser. Stop it with Ctrl+C.
 Options: `--port 9000`, `--no-open` (don't open a browser tab), `--refresh`.
 
 ### Pick a mode (top bar)
