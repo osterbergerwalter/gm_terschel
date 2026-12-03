@@ -2,7 +2,7 @@
 
 const S = {
   mode: "winnow", meta: null, board: [], sortKey: null, sortDir: -1,
-  partner: null, give: [], get: [], labels: {}, myPicks: [], theirPicks: [],
+  partner: null, give: [], get: [], labels: {}, pickInfo: {}, myPicks: [], theirPicks: [],
   charts: [], evalTimer: null, evalSeq: 0, posSel: new Set(),
   offers: [], offerSeq: 0, offerKey: null, deals: [], dealSeq: 0, dealMode: null,
 };
@@ -263,7 +263,7 @@ async function setPartner(id) {
   const picks = S.partner ? await api(`/api/picks/${S.partner}`) : [];
   if (S.partner !== (id ? Number(id) : null)) return;  // partner changed while loading
   S.theirPicks = picks;
-  for (const pk of S.theirPicks) S.labels[pk.id] = pk.label;
+  for (const pk of S.theirPicks) { S.labels[pk.id] = pk.label; rememberPick(pk); }
   fillPickSelect($("#add-their-pick"), S.theirPicks, "+ add their pick");
   $("#add-their-pick").disabled = !S.partner;
   fillTheirPlayers();
@@ -278,9 +278,18 @@ function fillTheirPlayers() {
   sel.disabled = !roster.length;
 }
 
+// Likely draft slot ("likely 1.03–1.06") and how the value was blended, kept per pick id.
+function rememberPick(a) {
+  if (a && "note" in a) S.pickInfo[a.id] = { note: a.note, blend: a.blend };
+}
+const pickNote = (id) => {
+  const i = S.pickInfo[id];
+  return i && i.note ? ` <span class="muted"${i.blend ? ` title="${esc(i.blend)}"` : ""}>${esc(i.note)}</span>` : "";
+};
+
 function fillPickSelect(sel, picks, placeholder) {
   sel.innerHTML = `<option value="">${placeholder}</option>` +
-    picks.map((p) => `<option value="${p.id}">${esc(p.label)} · ${int(p.value)}</option>`).join("");
+    picks.map((p) => `<option value="${p.id}"${p.blend ? ` title="${esc(p.blend)}"` : ""}>${esc(p.label)}${p.note ? ` · ${esc(p.note)}` : ""} · ${int(p.value)}</option>`).join("");
 }
 
 async function addGet(pid, teamId) {
@@ -301,7 +310,7 @@ function addGive(id) {
 }
 
 function renderSides() {
-  const chip = (id, side) => `<li><span>${head(id)}${esc(S.labels[id] || id)}</span><button data-remove="${side}:${id}" aria-label="Remove">✕</button></li>`;
+  const chip = (id, side) => `<li><span>${head(id)}${esc(S.labels[id] || id)}${pickNote(id)}</span><button data-remove="${side}:${id}" aria-label="Remove">✕</button></li>`;
   $("#give").innerHTML = S.give.map((id) => chip(id, "give")).join("");
   $("#get").innerHTML = S.get.map((id) => chip(id, "get")).join("");
   $("#find-offers").disabled = !(S.partner && S.get.length);
@@ -404,7 +413,7 @@ async function findOffers() {
 function renderOffers(r) {
   const close = '<button data-offers-close aria-label="Close offers">✕</button>';
   const items = r.packages.map((pkg, i) => `<li>
-      <div class="pieces">${pkg.give.map((a) => `<span>${head(a.id)}${esc(a.label)} · ${int(a.value)}</span>`).join("")}
+      <div class="pieces">${pkg.give.map((a) => { rememberPick(a); return `<span>${head(a.id)}${esc(a.label)}${pickNote(a.id)} · ${int(a.value)}</span>`; }).join("")}
         ${pkg.fills_need.length ? `<span class="need">fills their need: ${esc(pkg.fills_need.join(", "))}</span>` : ""}</div>
       <div class="why">${int(pkg.give_value)} for ${int(pkg.get_value)} · ${esc(pkg.why)}</div>
       <button data-load="${i}">Load</button></li>`).join("");
@@ -415,7 +424,7 @@ function renderOffers(r) {
 function loadOffer(i) {
   const pkg = S.offers[i];
   if (!pkg) return;
-  for (const a of pkg.give) S.labels[a.id] = a.label;
+  for (const a of pkg.give) { S.labels[a.id] = a.label; rememberPick(a); }
   S.give = pkg.give.map((a) => a.id);
   tradeChanged();
 }
@@ -453,7 +462,7 @@ function renderDeals(r, pos) {
     const pkg = d.package;
     return `<li>
       <div class="target" data-open="${esc(d.target.id)}">${head(d.target.id)}${esc(d.target.name)} <span class="muted">from ${esc(d.partner_name)}</span></div>
-      <div class="pieces">${pkg.give.map((a) => `<span>${head(a.id)}${esc(a.label)} · ${int(a.value)}</span>`).join("")}
+      <div class="pieces">${pkg.give.map((a) => { rememberPick(a); return `<span>${head(a.id)}${esc(a.label)}${pickNote(a.id)} · ${int(a.value)}</span>`; }).join("")}
         ${pkg.fills_need.length ? `<span class="need">fills their need: ${esc(pkg.fills_need.join(", "))}</span>` : ""}</div>
       <div class="why">${int(pkg.give_value)} for ${int(pkg.get_value)} · ${esc(pkg.why)}</div>
       <button data-load-deal="${i}">Load</button></li>`;
@@ -469,7 +478,7 @@ async function loadDeal(i) {
   if ((S.give.length || S.get.length) && !same && !confirm(`Replace your current trade with this one for ${d.target.name}?`)) return;
   if (S.partner !== d.partner) await setPartner(d.partner);
   S.labels[d.target.id] = d.target.name;
-  for (const a of d.package.give) S.labels[a.id] = a.label;
+  for (const a of d.package.give) { S.labels[a.id] = a.label; rememberPick(a); }
   S.get = [d.target.id];
   S.give = d.package.give.map((a) => a.id);
   tradeChanged();
@@ -583,7 +592,7 @@ async function init() {
   $("#partner").innerHTML = '<option value="">— pick a team —</option>' + others.map((t) => `<option value="${t.id}">${esc(t.name)}</option>`).join("");
   $("#f-team").innerHTML = '<option value="">All teams</option>' + S.meta.teams.map((t) => `<option value="${t.id}">${esc(t.name)}</option>`).join("");
   S.myPicks = await api(`/api/picks/${S.meta.my_team}`);
-  for (const pk of S.myPicks) S.labels[pk.id] = pk.label;
+  for (const pk of S.myPicks) { S.labels[pk.id] = pk.label; rememberPick(pk); }
   fillPickSelect($("#add-my-pick"), S.myPicks, "+ add your pick");
   clearOffers();  // data may have changed (refresh, league switch)
   clearDeals();

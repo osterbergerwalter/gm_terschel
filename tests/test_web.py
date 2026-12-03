@@ -230,3 +230,9 @@ def test_finder_bad_input(api):
 def test_finder_needs_setup(setup_api):
     c, _ = setup_api
     assert c.get("/api/finder?pos=RB").status_code == 409
+
+
+def test_picks_carry_note_and_blend(api):
+    picks = api.get("/api/picks/5").json()
+    assert all({"note", "blend"} <= set(p) for p in picks)
+    assert any(p["note"] and p["note"].startswith(("likely", "1.", "2.", "3.", "4.")) for p in picks)

@@ -26,6 +26,11 @@ discuss before building. Bigger items get their own design and plan in
   league, each with a fair package). See
   `superpowers/specs/2026-12-03-trade-finder-design.md`.
 
+- **Pick projections:** next season's picks valued by the odds of landing
+  Early, Mid or Late (simulation in season, real bracket once the playoffs
+  start), with a likely slot range, and picks counted 10% less per year in
+  Long-term judgment. See `superpowers/specs/2026-12-03-pick-projections-design.md`.
+
 ## Next up
 
 ### 1. Trade workspace milestone 2: alternatives
