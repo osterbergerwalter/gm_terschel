@@ -21,18 +21,24 @@ discuss before building. Bigger items get their own design and plan in
 - **Fun extras:** Abe's name and logo, player headshots, the league map, the
   shareable trade card, and Abe's one-liners.
 
+- **Trade finder:** "Find offers" (fair packages from your roster for the
+  players you want) and "I need a …" (upgrades at a position across the
+  league, each with a fair package). See
+  `superpowers/specs/2026-12-03-trade-finder-design.md`.
+
 ## Next up
 
 ### 1. Trade workspace milestone 2: alternatives
 Already designed (see `specs/2026-12-02-trade-workspace-design.md`); it needs a plan.
+Suggested packages are done (the trade finder); similar players are left.
 
 - **Similar players** in the profile drawer: up to 5 players on other teams at
   the same position, closest by value, rest-of-season points per game and
   age, each with **+ get**. Answers "if not him, who else?"
-- **Suggested packages** in the trade panel: for the players you want, list
-  up to 5 fair packages (1–3 of your assets within 10% of their value). In
-  Win-now, your top starters are left out. Packages are ranked by title-odds
-  change (Win-now) or value and age (Long-term), and each loads with one click.
+- ~~**Suggested packages**~~: done as the trade finder's **Find offers**.
+  Open question: Long-term offers are ranked by value gained, which is tiny
+  for any fair deal (+15 to +60); ranking by age gained, or requiring a
+  minimum gain, may read better.
 
 ### 2. Polish from the milestone 1 review
 These are small fixes, best done together in one pass:

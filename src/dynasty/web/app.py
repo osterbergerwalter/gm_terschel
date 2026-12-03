@@ -143,6 +143,14 @@ def create_app(ws: Workspace | None, reload: Callable[[], Workspace] | None = No
         except ValueError as e:
             raise HTTPException(400, str(e))
 
+    @app.get("/api/finder")
+    def finder(pos: str, mode: str = "winnow"):
+        w = _ws()
+        try:
+            return w.find_upgrades(pos, mode)
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+
     @app.post("/api/refresh")
     def refresh():
         _ws()

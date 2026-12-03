@@ -213,3 +213,20 @@ def test_offers_route_bad_input(api, workspace):
 def test_offers_need_setup(setup_api):
     c, _ = setup_api
     assert c.post("/api/offers", json={"get": ["1"], "partner": 11}).status_code == 409
+
+
+def test_finder_route(api):
+    r = api.get("/api/finder?pos=TE&mode=longterm")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["deals"] and {"target", "partner", "partner_name", "package"} <= set(body["deals"][0])
+
+
+def test_finder_bad_input(api):
+    assert api.get("/api/finder?pos=K").status_code == 400
+    assert api.get("/api/finder?pos=RB&mode=yolo").status_code == 400
+
+
+def test_finder_needs_setup(setup_api):
+    c, _ = setup_api
+    assert c.get("/api/finder?pos=RB").status_code == 409

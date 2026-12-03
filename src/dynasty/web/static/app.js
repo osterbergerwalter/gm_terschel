@@ -4,7 +4,7 @@ const S = {
   mode: "winnow", meta: null, board: [], sortKey: null, sortDir: -1,
   partner: null, give: [], get: [], labels: {}, myPicks: [], theirPicks: [],
   charts: [], evalTimer: null, evalSeq: 0, posSel: new Set(),
-  offers: [], offerSeq: 0, offerKey: null,
+  offers: [], offerSeq: 0, offerKey: null, deals: [], dealSeq: 0, dealMode: null,
 };
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -326,11 +326,65 @@ function loadOffer(i) {
   tradeChanged();
 }
 
+// ---------- trade finder: "I need a …" ----------
+function clearDeals() {
+  S.dealSeq++;
+  S.deals = []; S.dealMode = null;
+  $("#find-need").disabled = false;  // a cancelled search never reaches its own finally
+  const box = $("#deals");
+  box.hidden = true; box.innerHTML = "";
+}
+
+async function findDeals() {
+  const pos = $("#need-pos").value, mode = S.mode, seq = ++S.dealSeq;
+  const box = $("#deals"), btn = $("#find-need");
+  box.hidden = false;
+  box.innerHTML = `<p class="muted">Looking around the league for a ${esc(pos)}…</p>`;
+  btn.disabled = true;
+  try {
+    const r = await api(`/api/finder?pos=${encodeURIComponent(pos)}&mode=${encodeURIComponent(mode)}`);
+    if (seq !== S.dealSeq || mode !== S.mode || pos !== $("#need-pos").value) return;  // a newer search or mode won
+    S.deals = r.deals; S.dealMode = mode;
+    renderDeals(r, pos);
+  } catch (e) {
+    if (seq === S.dealSeq) box.innerHTML = `<p class="error">${esc(e.message)}</p>`;
+  } finally {
+    if (seq === S.dealSeq) btn.disabled = false;
+  }
+}
+
+function renderDeals(r, pos) {
+  const items = r.deals.map((d, i) => {
+    const pkg = d.package;
+    return `<li>
+      <div class="target" data-open="${esc(d.target.id)}">${head(d.target.id)}${esc(d.target.name)} <span class="muted">from ${esc(d.partner_name)}</span></div>
+      <div class="pieces">${pkg.give.map((a) => `<span>${head(a.id)}${esc(a.label)} · ${int(a.value)}</span>`).join("")}
+        ${pkg.fills_need.length ? `<span class="need">fills their need: ${esc(pkg.fills_need.join(", "))}</span>` : ""}</div>
+      <div class="why">${int(pkg.give_value)} for ${int(pkg.get_value)} · ${esc(pkg.why)}</div>
+      <button data-load-deal="${i}">Load</button></li>`;
+  }).join("");
+  $("#deals").innerHTML = `<h4>${esc(pos)} upgrades with a fair offer <button data-deals-close aria-label="Close">✕</button></h4>
+    ${r.note ? `<p class="muted">${esc(r.note)}</p>` : `<ol>${items}</ol>`}`;
+}
+
+async function loadDeal(i) {
+  const d = S.deals[i];
+  if (!d) return;
+  if (S.partner !== d.partner) await setPartner(d.partner);
+  S.labels[d.target.id] = d.target.name;
+  for (const a of d.package.give) S.labels[a.id] = a.label;
+  S.get = [d.target.id];
+  S.give = d.package.give.map((a) => a.id);
+  tradeChanged();
+}
+
 // ---------- wiring ----------
 document.addEventListener("click", (e) => {
-  const t = e.target.closest("[data-open],[data-get],[data-give],[data-remove],[data-mode],[data-pos],[data-offers],[data-offers-close],[data-load],th[data-k]");
+  const t = e.target.closest("[data-open],[data-get],[data-give],[data-remove],[data-mode],[data-pos],[data-offers],[data-offers-close],[data-load],[data-load-deal],[data-deals-close],th[data-k]");
   if (!t) return;
-  if (t.dataset.offers) {
+  if (t.dataset.loadDeal !== undefined) loadDeal(Number(t.dataset.loadDeal));
+  else if (t.hasAttribute("data-deals-close")) clearDeals();
+  else if (t.dataset.offers) {
     const pid = t.dataset.offers, team = Number(t.dataset.team);
     addGet(pid, team).then(() => { if (S.partner === team && S.get.includes(pid)) findOffers(); });
   } else if (t.hasAttribute("data-offers-close")) clearOffers();
@@ -347,6 +401,7 @@ document.addEventListener("click", (e) => {
     document.querySelectorAll(".mode button").forEach((b) => b.classList.toggle("on", b === t));
     S.sortKey = null;
     syncOffers();
+    if (!$("#deals").hidden && S.dealMode !== S.mode) clearDeals();  // includes a search still running
     loadBoard().then(evaluate);
   } else if (t.dataset.pos) {
     S.posSel.has(t.dataset.pos) ? S.posSel.delete(t.dataset.pos) : S.posSel.add(t.dataset.pos);
@@ -366,6 +421,8 @@ $("#partner").addEventListener("change", async (e) => {
   tradeChanged();
 });
 $("#find-offers").addEventListener("click", findOffers);
+$("#find-need").addEventListener("click", findDeals);
+$("#need-pos").addEventListener("change", clearDeals);
 $("#add-my-pick").addEventListener("change", (e) => { if (e.target.value) addGive(e.target.value); e.target.value = ""; });
 $("#add-their-pick").addEventListener("change", (e) => {
   if (e.target.value && !S.get.includes(e.target.value)) S.get.push(e.target.value);
@@ -400,6 +457,7 @@ async function init() {
   for (const pk of S.myPicks) S.labels[pk.id] = pk.label;
   fillPickSelect($("#add-my-pick"), S.myPicks, "+ add your pick");
   clearOffers();  // data may have changed (refresh, league switch)
+  clearDeals();
   if (S.partner) await setPartner(S.partner);
   renderSides();
   await loadBoard();
