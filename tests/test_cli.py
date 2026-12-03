@@ -90,3 +90,20 @@ def test_league_id_required(fake, monkeypatch):
     monkeypatch.delenv(cli.LEAGUE_ENV)
     r = runner.invoke(cli.app, ["odds", "--sims", "100"])
     assert r.exit_code != 0 and "DYNASTY_LEAGUE_ID" in r.output
+
+
+def test_web_command_builds_app(fake, monkeypatch):
+    import uvicorn
+    import webbrowser
+
+    from tests.conftest import load
+    from dynasty.values import FANTASYCALC_URL
+
+    fake.routes[FANTASYCALC_URL] = load("fantasycalc.json")
+    calls = {}
+    monkeypatch.setattr(uvicorn, "run", lambda app, host, port, **kw: calls.update(host=host, port=port, app=app))
+    monkeypatch.setattr(webbrowser, "open", lambda url: calls.update(url=url))
+    r = runner.invoke(cli.app, ["web", "--port", "8899"])
+    assert r.exit_code == 0, r.output
+    assert calls["host"] == "127.0.0.1" and calls["port"] == 8899
+    assert calls["url"] == "http://127.0.0.1:8899/"

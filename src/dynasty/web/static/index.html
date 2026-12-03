@@ -1,1 +1,67 @@
-<!doctype html><html><body><div id="board"></div></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dynasty GM</title>
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+</head>
+<body>
+  <header class="top">
+    <h1>Dynasty GM</h1>
+    <div class="mode" role="group" aria-label="Mode">
+      <button data-mode="winnow" class="on">Win-now</button>
+      <button data-mode="longterm">Long-term</button>
+    </div>
+    <span id="status" class="muted"></span>
+    <button id="refresh" class="ghost" title="Re-download league data">Refresh</button>
+  </header>
+
+  <main class="layout">
+    <section class="left">
+      <div class="filters">
+        <input id="q" type="search" placeholder="Search player, team or position…">
+        <select id="f-pos"><option value="">All positions</option><option>QB</option><option>RB</option><option>WR</option><option>TE</option><option>K</option></select>
+        <select id="f-team"><option value="">All teams</option></select>
+        <label>Max age <input id="f-age" type="number" min="20" max="40" step="1" style="width:4.5em"></label>
+        <label><input id="f-dart" type="checkbox"> Dart throws</label>
+        <label><input id="f-mine" type="checkbox"> Hide mine</label>
+      </div>
+      <div class="table-wrap">
+        <table id="board">
+          <thead><tr>
+            <th data-k="name">Player</th><th data-k="pos">Pos</th><th data-k="team_name">Team</th>
+            <th data-k="age" class="num">Age</th><th data-k="ppg" class="num">PPG</th>
+            <th data-k="ros_ppg" class="num">ROS/g</th><th data-k="value" class="num">Value</th>
+            <th data-k="trend_pct" class="num">30d</th><th></th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <aside id="drawer" class="drawer" hidden>
+        <button class="close ghost" id="drawer-close" aria-label="Close">✕</button>
+        <div id="drawer-body"></div>
+      </aside>
+    </section>
+
+    <section class="right">
+      <div class="panel">
+        <div class="partner">
+          <label>Trading with
+            <select id="partner"><option value="">— pick a team —</option></select>
+          </label>
+        </div>
+        <div class="sides">
+          <div><h3>You give</h3><ul id="give" class="chips"></ul>
+            <select id="add-my-pick"><option value="">+ add your pick</option></select></div>
+          <div><h3>You get</h3><ul id="get" class="chips"></ul>
+            <select id="add-their-pick" disabled><option value="">+ add their pick</option></select></div>
+        </div>
+        <div id="result" class="result"><p class="muted">Add players or picks to evaluate a trade.</p></div>
+      </div>
+    </section>
+  </main>
+  <script src="/static/app.js"></script>
+</body>
+</html>

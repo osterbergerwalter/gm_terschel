@@ -44,4 +44,4 @@ def test_third_team_rejected(api, workspace):
 
 def test_index(api):
     r = api.get("/")
-    assert r.status_code == 200 and '<div id="board"' in r.text
+    assert r.status_code == 200 and '<table id="board"' in r.text

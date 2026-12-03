@@ -17,9 +17,15 @@ export DYNASTY_TEAM=<your roster id, team name or Sleeper username>
 ## Use
 
 ```bash
+uv run dynasty web      # trade workspace in your browser (localhost only)
 uv run dynasty odds
 uv run dynasty trade --give "2028 1st" --get "Some Player" --with 11
 ```
+
+The web workspace has a player board (search, filters, dart-throw flag), a
+player profile drawer (season stats, rest-of-season projection, schedule,
+size percentiles, games-missed history, value trend) and a live trade panel
+(fairness within ±10%, recommendation, call-outs, title/playoff odds).
 
 Test fixtures are real Sleeper API responses with team names, usernames and
 ids replaced by placeholders.
