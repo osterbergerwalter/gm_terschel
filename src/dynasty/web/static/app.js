@@ -9,6 +9,10 @@ const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const num = (v, d = 1) => (v === null || v === undefined ? "—" : Number(v).toFixed(d));
 const int = (v) => (v === null || v === undefined ? "—" : Math.round(v).toLocaleString());
+// Sleeper's public headshot CDN; picks (ids like 2028-1-5) have no photo.
+const isPick = (id) => /^\d{4}-\d+-\d+$/.test(id);
+const head = (id, cls = "hs") => isPick(id) ? "" :
+  `<img class="${cls}" src="https://sleepercdn.com/content/nfl/players/thumb/${encodeURIComponent(id)}.jpg" alt="" loading="lazy" onerror="this.style.visibility='hidden'">`;
 const POS_GROUPS = { FLEX: ["RB", "WR", "TE"], SFLEX: ["QB", "RB", "WR", "TE"] };
 const ord = (n) => { const r = Math.round(n), t = r % 100; return r + (t >= 11 && t <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" }[r % 10] || "th")); };
 const pct = (v, d = 1) => (v === null || v === undefined ? "—" : (v * 100).toFixed(d) + "%");
@@ -56,7 +60,7 @@ function renderBoard() {
     const btn = inTrade.has(p.id) ? `<span class="muted">in trade</span>`
       : p.mine ? `<button class="give" data-give="${p.id}">+ give</button>` : `<button data-get="${p.id}" data-team="${p.team_id}">+ get</button>`;
     return `<tr class="${p.mine ? "mine" : ""}">
-      <td class="name" data-open="${p.id}">${esc(p.name)}${p.dart ? '<span class="tag">dart</span>' : ""}</td>
+      <td class="name" data-open="${esc(p.id)}">${head(p.id)}${esc(p.name)}${p.dart ? '<span class="tag">dart</span>' : ""}</td>
       <td>${esc(p.pos)}</td><td>${esc(p.team_name)}</td><td class="num">${num(p.age, 0)}</td>
       <td class="num">${num(p.ppg)}</td><td class="num">${num(p.ros_ppg)}</td><td class="num">${num(p.playoff_ppg)}</td><td class="num">${int(p.value)}</td>
       <td class="num">${t}</td><td>${btn}</td></tr>`;
@@ -78,16 +82,17 @@ async function openPlayer(pid) {
   const withPct = (txt, v) => v === null || v === undefined ? txt : `${txt} <span class="muted">· ${ord(v)} pct</span>`;
   const po = sch.playoff_opponents || [];
   const poText = po.length ? po.map((o) => `W${o.week} ${o.opp ? esc(o.opp) : "BYE"}`).join(" · ") : "unavailable";
-  const eqItem = (r) => `<li><span class="who" data-open="${esc(r.id)}">${esc(r.name)} <span class="muted">${esc(r.pos)} · ${esc(r.team_name)}</span></span>
+  const eqItem = (r) => `<li><span class="who" data-open="${esc(r.id)}">${head(r.id)}${esc(r.name)} <span class="muted">${esc(r.pos)} · ${esc(r.team_name)}</span></span>
       <span class="num">${int(r.value)}</span>${r.mine ? `<button class="give" data-give="${esc(r.id)}">+ give</button>` : `<button data-get="${esc(r.id)}" data-team="${esc(r.team_id)}">+ get</button>`}</li>`;
   const ev = p.equal_value || { same_pos: [], other_pos: [] };
   const rank = (r) => (r ? ` <span class="muted">(${p.pos}${r})</span>` : "");
   const action = p.mine ? `<button class="give" data-give="${p.id}">+ give</button>` : `<button data-get="${p.id}" data-team="${p.team_id}">+ get</button>`;
   body.innerHTML = `
+    <div class="phead">${head(p.id, "hs-big")}<div>
     <h2>${esc(p.name)}</h2>
     <div class="muted">${p.pos} · ${esc(p.nfl_team || "FA")} · ${esc(p.team_name)} · age ${num(c.age, 1)} · ${c.years_exp ?? "?"} yrs exp
       ${c.draft_year ? `· drafted ${c.draft_year} R${c.draft_round}` : ""}</div>
-    <div style="margin-top:8px">${action}</div>
+    <div style="margin-top:8px">${action}</div></div></div>
     <h4>This season</h4>
     <div class="kv">
       <span>Points per game (your scoring)</span><span>${num(s.ppg)}${rank(s.ppg_rank)}</span>
@@ -199,7 +204,7 @@ function addGive(id) {
 }
 
 function renderSides() {
-  const chip = (id, side) => `<li><span>${esc(S.labels[id] || id)}</span><button data-remove="${side}:${id}" aria-label="Remove">✕</button></li>`;
+  const chip = (id, side) => `<li><span>${head(id)}${esc(S.labels[id] || id)}</span><button data-remove="${side}:${id}" aria-label="Remove">✕</button></li>`;
   $("#give").innerHTML = S.give.map((id) => chip(id, "give")).join("");
   $("#get").innerHTML = S.get.map((id) => chip(id, "get")).join("");
 }

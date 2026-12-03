@@ -51,6 +51,10 @@ td button.give { background: var(--give); }
 .kv { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; }
 .kv span:nth-child(even) { text-align: right; font-variant-numeric: tabular-nums; min-width: 0; overflow-wrap: anywhere; }
 .chart { height: 150px; }
+.hs { width: 28px; height: 28px; border-radius: 50%; object-fit: cover; background: var(--chip); vertical-align: middle; margin-right: 6px; }
+.chips li .hs { width: 20px; height: 20px; }
+.phead { display: flex; gap: 12px; align-items: center; }
+.hs-big { width: 84px; height: 84px; border-radius: 12px; object-fit: cover; background: var(--chip); flex: none; }
 
 .right { min-height: 0; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; height: 100%; overflow: auto; }
