@@ -16,6 +16,9 @@ BREAKOUT_GAMES = 6     # games played before a breakout can count
 BREAKOUT_RATIO = 1.50  # last 3 games at least 50% above his earlier average...
 BREAKOUT_PTS = 6.0     # ...and at least 6 points per game higher...
 ESTABLISHED = 12       # ...and not already a top-12 value at his position
+OUTPERFORM_TOP = 24    # outperforming: top 24 at his position in points per game...
+OUTPERFORM_GAP = 6     # ...at least 6 spots better than his rest-of-season projection rank...
+OUTPERFORM_GAMES = 6   # ...over at least 6 games
 MARKET_GAP = 12        # buy low / sell high: production and value ranks at least 12 spots apart
 MISSED_GAMES = 5       # injury risk: missed 5+ games...
 MISSED_SEASONS = 2     # ...in at least 2 recent seasons,
@@ -28,10 +31,11 @@ GameLog = list[tuple[int, float | None, float | None]]
 def player_labels(*, pos: str, age: float | None, depth: int | None, trend_pct: float, weekly: GameLog,
                   prod_rank: int | None, value_rank: int | None, games: dict[int, int] | None,
                   years_exp: int | None, season: int, past_top: list[int] | None = None,
-                  teams: int = 12) -> list[str]:
+                  teams: int = 12, ppg_rank: int | None = None, ros_rank: int | None = None) -> list[str]:
     """Labels in a fixed order. prod_rank is the position rank by production (ROS projection in season);
     past_top lists past seasons he finished top 6 at his position in points per game; teams is the
-    league size, which sets the starter tier (top `teams` at the position)."""
+    league size, which sets the starter tier (top `teams` at the position). ppg_rank and ros_rank are
+    the position ranks by points per game so far and by rest-of-season projection (None out of season)."""
     out = []
     peak = AGE_CURVES.get(pos)
     young = peak is not None and age is not None and age < peak[0] + YOUNG_YEARS
@@ -63,6 +67,9 @@ def player_labels(*, pos: str, age: float | None, depth: int | None, trend_pct: 
             out.append("buy_low")
         if value_rank <= RELEVANT and prod_rank - value_rank >= MARKET_GAP and not young:
             out.append("sell_high")
+    if (pos in STUD_POSITIONS and ppg_rank and ros_rank and ppg_rank <= OUTPERFORM_TOP
+            and ros_rank - ppg_rank >= OUTPERFORM_GAP and len(played) >= OUTPERFORM_GAMES):
+        out.append("outperforming")
     if games and pos in STUD_POSITIONS:  # kickers miss games by being cut, not hurt
         first = season - (years_exp or 0)  # his rookie season
         missed = {yr: SEASON_GAMES - gp for yr, gp in games.items() if yr >= first}

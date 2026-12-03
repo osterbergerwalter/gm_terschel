@@ -174,7 +174,8 @@ class Workspace:
             weekly=st.weekly if st else [], value_rank=ranks["value"].get(pid),
             prod_rank=(ranks["ros"] if self.proj else ranks["ppg"]).get(pid),
             games=self.history.get(pid), years_exp=p.years_exp, season=self.state.season,
-            past_top=self.past_top.get(pid), teams=self.state.n_teams)
+            past_top=self.past_top.get(pid), teams=self.state.n_teams,
+            ppg_rank=ranks["ppg"].get(pid), ros_rank=ranks["ros"].get(pid))
 
     def board(self, mode: str = "winnow") -> list[dict]:
         rows = []

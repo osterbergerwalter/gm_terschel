@@ -75,6 +75,9 @@ Options: `--port 9000`, `--no-open` (don't open a browser tab), `--refresh`.
     his value rank. **Sell high**: valued in the top 36, at least 12 spots
     better than he produces, and not young (as for potential stud). Production is the
     rest-of-season projection (points per game out of season).
+  - **Outperforming**: top 24 at his position in points per game (6+
+    games), at least 6 spots better than his rest-of-season projection rank.
+    In season only.
   - **Aging vet**: past his position's usual peak (QB 33, RB 26, WR 28, TE 29).
   - **Injury risk**: missed 5+ games in at least 2 of his last 3 seasons, or
     10+ in one of them other than his rookie year (rookie backups often sit

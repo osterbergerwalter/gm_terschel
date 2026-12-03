@@ -102,3 +102,14 @@ def test_starter_is_top_n_by_value_and_production_below_stud():
     assert "starter" in labels(prod_rank=10, value_rank=10, teams=10)
     assert "starter" not in labels(prod_rank=11, value_rank=10, teams=10)
     assert "starter" not in labels(pos="K", prod_rank=2, value_rank=2)
+
+
+def test_outperforming_beats_his_projection_rank():
+    played = [(w, 15.0, None) for w in range(1, 7)]
+    assert "outperforming" in labels(pos="QB", ppg_rank=3, ros_rank=12, weekly=played)
+    assert "outperforming" in labels(ppg_rank=24, ros_rank=30, weekly=played)
+    assert "outperforming" not in labels(ppg_rank=25, ros_rank=40, weekly=played)  # not producing enough to matter
+    assert "outperforming" not in labels(ppg_rank=3, ros_rank=8, weekly=played)  # gap under 6
+    assert "outperforming" not in labels(ppg_rank=3, ros_rank=None, weekly=played)  # out of season
+    assert "outperforming" not in labels(ppg_rank=3, ros_rank=12, weekly=played[:5])  # too few games
+    assert "outperforming" not in labels(pos="K", ppg_rank=1, ros_rank=20, weekly=played)
