@@ -49,3 +49,28 @@ def test_index(api):
 
 def test_meta_te_premium(api):
     assert api.get("/api/meta").json()["te_premium"] == 0.5
+
+
+def test_league_endpoint(api):
+    m = api.get("/api/league").json()
+    assert len(m["teams"]) == 12 and "y_label" in m
+
+
+def test_headshot_proxy_ok(api, monkeypatch):
+    import dynasty.web.app as appmod
+
+    monkeypatch.setattr(appmod, "fetch_headshot", lambda pid: b"\xff\xd8jpeg")
+    r = api.get("/api/headshot/4034")
+    assert r.status_code == 200 and r.headers["content-type"] == "image/jpeg" and r.content == b"\xff\xd8jpeg"
+
+
+def test_headshot_rejects_bad_id(api):
+    assert api.get("/api/headshot/..%2F..%2Fx").status_code in (400, 404)
+    assert api.get("/api/headshot/abc").status_code == 400
+
+
+def test_headshot_missing(api, monkeypatch):
+    import dynasty.web.app as appmod
+
+    monkeypatch.setattr(appmod, "fetch_headshot", lambda pid: None)
+    assert api.get("/api/headshot/123").status_code == 404

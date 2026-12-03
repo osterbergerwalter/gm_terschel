@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Callable
 
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+import httpx
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -14,6 +16,17 @@ from dynasty.simulate import in_season
 from dynasty.workspace import Workspace
 
 STATIC = Path(__file__).parent / "static"
+HEADSHOT_URL = "https://sleepercdn.com/content/nfl/players/thumb/{pid}.jpg"
+_HEADSHOTS: dict[str, bytes] = {}  # successes only, so a network blip isn't remembered
+
+
+def fetch_headshot(pid: str) -> bytes | None:
+    """Sleeper's CDN sends no CORS headers, so the trade card loads photos through us."""
+    try:
+        r = httpx.get(HEADSHOT_URL.format(pid=pid), timeout=5)
+    except httpx.HTTPError:
+        return None
+    return r.content if r.status_code == 200 and r.headers.get("content-type", "").startswith("image/") else None
 
 
 class TradeIn(BaseModel):
@@ -31,6 +44,21 @@ def create_app(ws: Workspace, reload: Callable[[], Workspace] | None = None) -> 
     @app.get("/")
     def index():
         return FileResponse(STATIC / "index.html")
+
+    @app.get("/api/league")
+    def league():
+        return holder["ws"].league_map()
+
+    @app.get("/api/headshot/{pid}")
+    def headshot(pid: str):
+        if not re.fullmatch(r"\d{1,10}", pid):
+            raise HTTPException(400, "Bad player id")
+        img = _HEADSHOTS.get(pid) or fetch_headshot(pid)
+        if img is not None:
+            _HEADSHOTS[pid] = img
+        if img is None:
+            raise HTTPException(404, "No photo")
+        return Response(img, media_type="image/jpeg", headers={"Cache-Control": "max-age=86400"})
 
     @app.get("/api/meta")
     def meta():
