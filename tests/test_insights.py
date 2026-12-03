@@ -100,3 +100,20 @@ def test_market_buy_low():
 def test_partner_needs():
     c = callouts(ctx(partner_weak_positions=["QB"]))
     assert any(x.kind == "needs" and "QB" in x.text for x in c)
+
+
+def test_lopsided_but_useless_for_me_is_pass():
+    # They'd overpay, but it barely moves my title odds: don't suggest sweetening it, just pass
+    r = recommend(fairness(1929, 2671), "winnow", 0.009, 742, -3, [("Your WR", 800.0)])
+    assert r.verdict == "pass" and r.fix is None
+    assert "title odds" in r.reason
+
+
+def test_overpay_and_useless_is_pass_not_counter():
+    r = recommend(fairness(6000, 5000), "winnow", 0.002, -1000, 0, [("Their WR", 900.0)])
+    assert r.verdict == "pass" and r.fix is None
+
+
+def test_longterm_lopsided_but_old_is_pass():
+    r = recommend(fairness(3000, 5000), "longterm", None, 2000, 5.0, [("Your 2029 2nd", 1500.0)])
+    assert r.verdict == "pass"

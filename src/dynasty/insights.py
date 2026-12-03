@@ -39,34 +39,42 @@ def _smallest_fix(fair: Fairness, assets: list[tuple[str, float]], to_get: bool)
     return None
 
 
-def recommend(fair: Fairness, mode: str, title_delta: float | None, value_delta: float,
-              age_delta: float | None, balancing_assets: list[tuple[str, float]],
-              ppg_delta: float | None = None) -> Recommendation:
-    pct = f"{abs(fair.diff):.0%}"
-    if fair.diff < -FAIR_BAND:
-        fix = _smallest_fix(fair, balancing_assets, to_get=True)
-        ask = f"Ask them to add {fix}." if fix else "Ask for more from their side or take something off yours."
-        return Recommendation("counter", f"You're overpaying by {pct} in dynasty value. {ask}", fix)
-    if fair.diff > FAIR_BAND:
-        fix = _smallest_fix(fair, balancing_assets, to_get=False)
-        add = f"Add {fix} to make it fair." if fix else "Add something from your side to make it fair."
-        return Recommendation("lopsided", f"They'd be giving {pct} more value than they get; they'll likely decline. {add}", fix)
-
+def _benefit(mode: str, title_delta: float | None, value_delta: float, age_delta: float | None,
+             ppg_delta: float | None) -> tuple[bool, str]:
+    """Does this deal help the owner in the chosen mode? Returns (good, why)."""
     if mode == "longterm":
         younger = age_delta is None or age_delta <= LONGTERM_MAX_AGE_GAIN
         if value_delta > 0 and younger:
-            return Recommendation("propose", f"Fair, gains {value_delta:,.0f} dynasty value without getting older.")
-        why = "loses dynasty value" if value_delta <= 0 else f"adds {age_delta:.1f} years of age"
-        return Recommendation("pass", f"Fair, but it {why} for a long-term build.")
-
+            return True, f"gains {value_delta:,.0f} dynasty value without getting older"
+        if value_delta <= 0:
+            return False, "it loses dynasty value for a long-term build"
+        return False, f"it adds {age_delta:.1f} years of age for a long-term build"
     if title_delta is None:
         if ppg_delta is not None and ppg_delta >= OFFSEASON_GOOD_PPG:
-            return Recommendation("propose", f"Fair, and adds {ppg_delta:.1f} starter points/game based on last season.")
-        return Recommendation("pass", "Fair, but doesn't add starter production based on last season.")
+            return True, f"adds {ppg_delta:.1f} starter points/game based on last season"
+        return False, "it doesn't add starter production based on last season"
     if title_delta >= WINNOW_GOOD:
-        return Recommendation("propose", f"Fair on value ({fair.diff:+.0%}) and adds {title_delta * 100:+.1f} pts of title odds.")
-    return Recommendation("pass", f"Fair, but it changes your title odds by only {title_delta * 100:+.1f} pts.")
+        return True, f"adds {title_delta * 100:+.1f} pts of title odds"
+    return False, f"it only moves your title odds {title_delta * 100:+.1f} pts"
 
+
+def recommend(fair: Fairness, mode: str, title_delta: float | None, value_delta: float,
+              age_delta: float | None, balancing_assets: list[tuple[str, float]],
+              ppg_delta: float | None = None) -> Recommendation:
+    """Helpfulness to the owner comes first; fairness only shapes how a helpful deal is pitched."""
+    good, why = _benefit(mode, title_delta, value_delta, age_delta, ppg_delta)
+    pct = f"{abs(fair.diff):.0%}"
+    if not good:
+        return Recommendation("pass", f"Doesn't help you: {why}.")
+    if fair.diff < -FAIR_BAND:
+        fix = _smallest_fix(fair, balancing_assets, to_get=True)
+        ask = f"Ask them to add {fix}." if fix else "Ask for more from their side or take something off yours."
+        return Recommendation("counter", f"It {why}, but you're overpaying by {pct} in dynasty value. {ask}", fix)
+    if fair.diff > FAIR_BAND:
+        fix = _smallest_fix(fair, balancing_assets, to_get=False)
+        add = f"Add {fix} to make it fair." if fix else "Add something from your side to make it fair."
+        return Recommendation("lopsided", f"It {why}, but they'd give {pct} more value than they get and will likely decline. {add}", fix)
+    return Recommendation("propose", f"Fair on value ({fair.diff:+.0%}) and it {why}.")
 
 TOUGH_SOS_RANK = 11        # hardest third of 32 defenses
 INJURY_GAMES = 4
