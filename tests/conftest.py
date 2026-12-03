@@ -47,3 +47,16 @@ def fake_client():
 @pytest.fixture
 def state(fake_client):
     return lg.load_league_state(LEAGUE_ID, fake_client)
+
+
+def proj_routes():
+    from dynasty import projections as pj
+
+    routes = {pj.PROJ_URL.format(season=2026, week=w): load(f"proj_{w}.json") for w in range(12, 18)}
+    routes[pj.STATS_URL.format(season=2026, week=12)] = load("stats_12.json")
+    return routes
+
+
+@pytest.fixture
+def full_client():
+    return FakeClient(league_routes() | proj_routes())
