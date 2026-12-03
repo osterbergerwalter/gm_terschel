@@ -25,7 +25,9 @@ console = Console()
 
 
 def make_client(refresh: bool) -> Client:
-    return Client(cache_dir=Path("data/cache"), refresh=refresh)
+    from dynasty.settings import cache_dir
+
+    return Client(cache_dir=cache_dir(), refresh=refresh)
 
 
 def _run_sim(state: LeagueState, client):
@@ -176,32 +178,88 @@ def main():  # pragma: no cover
         raise SystemExit(1)
 
 
-@app.command()
-def web(league: str = typer.Option(..., envvar=LEAGUE_ENV, help=f"Sleeper league id (or set {LEAGUE_ENV})"),
-        team: str = typer.Option(..., envvar=TEAM_ENV, help=f"Your team (or set {TEAM_ENV})"),
-        port: int = typer.Option(8765, help="Local port"),
-        open_browser: bool = typer.Option(True, "--open/--no-open", help="Open the browser"),
-        refresh: bool = typer.Option(False, help="Ignore cached data")):
-    """Open the trade workspace in your browser (runs on this computer only)."""
+
+
+def load_workspace(league_id: str, roster_id: int, refresh: bool = False):
+    from dynasty.workspace import Workspace
+
+    return Workspace.load(league_id, int(roster_id), make_client(refresh))
+
+
+def free_port(start: int, tries: int = 20) -> int:
+    """First port from `start` upward that nothing on this computer is listening on."""
+    import socket
+
+    for port in range(start, start + tries):
+        with socket.socket() as s:
+            try:
+                s.bind(("127.0.0.1", port))
+            except OSError:
+                continue
+            return port
+    raise SystemExit(f"No free port between {start} and {start + tries - 1}.")
+
+
+def _serve(league: str | None, team: str | None, port: int, open_browser: bool, refresh: bool) -> None:
+    """Load the league (options/env, else the saved choice) and run the page; with no league, open the start screen."""
     import webbrowser
 
     import uvicorn
 
+    from dynasty.settings import load_settings
     from dynasty.web.app import create_app
-    from dynasty.workspace import Workspace
 
-    client = make_client(refresh)
-    state = load_league_state(league, client)
-    try:
-        my_team = find_team(team, state)
-    except ValueError as e:
-        console.print(f"[red]{e}[/red]")
-        raise typer.Exit(1)
-    console.print("Loading league data (first run takes ~20 s while it downloads)…")
-    ws = Workspace.load(league, my_team, client)
-    app_ = create_app(ws, reload=lambda: Workspace.load(league, my_team, make_client(True)))
+    ws, choice, error = None, None, None
+    if league and team:
+        client = make_client(refresh)
+        try:
+            state = load_league_state(league, client)
+            choice = (league, find_team(team, state))
+        except (DataError, ValueError) as e:
+            console.print(f"[red]{e}[/red]")
+            raise typer.Exit(1)
+    elif (saved := load_settings()).get("league_id") and saved.get("roster_id"):
+        choice = (str(saved["league_id"]), int(saved["roster_id"]))
+    if choice:
+        console.print("Loading league data (first run takes ~20 s while it downloads)…")
+        try:
+            ws = load_workspace(*choice, refresh=refresh)
+        except (DataError, ValueError, KeyError) as e:
+            if league and team:
+                console.print(f"[red]{e}[/red]")
+                raise typer.Exit(1)
+            error, choice = f"Couldn't load your saved league ({e}). Pick it again below.", None
+    app_ = create_app(ws, loader=load_workspace, error=error, choice=choice)
+    port = free_port(port)
     url = f"http://127.0.0.1:{port}/"
-    console.print(f"Trade workspace running at {url}  (Ctrl+C to stop)")
+    console.print(f"Abe is running at {url}  (Ctrl+C to stop)")
     if open_browser:
         webbrowser.open(url)
     uvicorn.run(app_, host="127.0.0.1", port=port, log_level="warning")
+
+
+@app.command()
+def web(league: str = typer.Option(None, envvar=LEAGUE_ENV, help=f"Sleeper league id (or set {LEAGUE_ENV})"),
+        team: str = typer.Option(None, envvar=TEAM_ENV, help=f"Your team (or set {TEAM_ENV})"),
+        port: int = typer.Option(8765, help="Local port (the next free one is used if it's busy)"),
+        open_browser: bool = typer.Option(True, "--open/--no-open", help="Open the browser"),
+        refresh: bool = typer.Option(False, help="Ignore cached data")):
+    """Open Abe in your browser (runs on this computer only)."""
+    _serve(league, team, port, open_browser, refresh)
+
+
+abe_app = typer.Typer(add_completion=False, help="Abe: an honest trade tool for your Sleeper league.")
+
+
+@abe_app.command()
+def abe(league: str = typer.Option(None, envvar=LEAGUE_ENV, help="Sleeper league id (optional: Abe asks otherwise)"),
+        team: str = typer.Option(None, envvar=TEAM_ENV, help="Your team (optional: Abe asks otherwise)"),
+        port: int = typer.Option(8765, help="Local port (the next free one is used if it's busy)"),
+        open_browser: bool = typer.Option(True, "--open/--no-open", help="Open the browser"),
+        refresh: bool = typer.Option(False, help="Ignore cached data")):
+    """Open Abe in your browser. The first time, it asks for your Sleeper username and league."""
+    _serve(league, team, port, open_browser, refresh)
+
+
+def abe_main() -> None:  # pragma: no cover
+    abe_app()

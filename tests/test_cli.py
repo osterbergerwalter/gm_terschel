@@ -107,3 +107,79 @@ def test_web_command_builds_app(fake, monkeypatch):
     assert r.exit_code == 0, r.output
     assert calls["host"] == "127.0.0.1" and calls["port"] == 8899
     assert calls["url"] == "http://127.0.0.1:8899/"
+
+
+def _serve_spy(monkeypatch):
+    import uvicorn
+    import webbrowser
+
+    calls = {}
+    monkeypatch.setattr(uvicorn, "run", lambda app, host, port, **kw: calls.update(host=host, port=port, app=app))
+    monkeypatch.setattr(webbrowser, "open", lambda url: calls.update(url=url))
+    return calls
+
+
+def test_abe_uses_saved_league(fake, monkeypatch, tmp_path):
+    from fastapi.testclient import TestClient
+
+    from dynasty.settings import save_settings
+    from dynasty.values import FANTASYCALC_URL
+    from tests.conftest import LEAGUE_ID, load
+
+    monkeypatch.setenv("ABE_HOME", str(tmp_path))
+    monkeypatch.delenv("DYNASTY_LEAGUE_ID", raising=False)
+    monkeypatch.delenv("DYNASTY_TEAM", raising=False)
+    fake.routes[FANTASYCALC_URL] = load("fantasycalc.json")
+    save_settings({"league_id": LEAGUE_ID, "roster_id": 5})
+    calls = _serve_spy(monkeypatch)
+    r = runner.invoke(cli.abe_app, ["--no-open"])
+    assert r.exit_code == 0, r.output
+    assert calls["host"] == "127.0.0.1"
+    assert TestClient(calls["app"]).get("/api/meta").json()["my_team"] == 5
+
+
+def test_abe_without_league_shows_start_screen(monkeypatch, tmp_path):
+    from fastapi.testclient import TestClient
+
+    monkeypatch.setenv("ABE_HOME", str(tmp_path))
+    monkeypatch.delenv("DYNASTY_LEAGUE_ID", raising=False)
+    monkeypatch.delenv("DYNASTY_TEAM", raising=False)
+    calls = _serve_spy(monkeypatch)
+    r = runner.invoke(cli.abe_app, ["--no-open"])
+    assert r.exit_code == 0, r.output
+    assert TestClient(calls["app"]).get("/api/setup/status").json() == {"ready": False, "error": None}
+
+
+def test_abe_broken_saved_league_reports_error(monkeypatch, tmp_path):
+    from fastapi.testclient import TestClient
+
+    from dynasty.client import DataError
+    from dynasty.settings import save_settings
+
+    monkeypatch.setenv("ABE_HOME", str(tmp_path))
+    monkeypatch.delenv("DYNASTY_LEAGUE_ID", raising=False)
+    monkeypatch.delenv("DYNASTY_TEAM", raising=False)
+    save_settings({"league_id": "123", "roster_id": 1})
+
+    def boom(*a, **k):
+        raise DataError("league gone")
+
+    monkeypatch.setattr(cli, "load_workspace", boom)
+    calls = _serve_spy(monkeypatch)
+    r = runner.invoke(cli.abe_app, ["--no-open"])
+    assert r.exit_code == 0, r.output
+    status = TestClient(calls["app"]).get("/api/setup/status").json()
+    assert status["ready"] is False and "league gone" in status["error"]
+
+
+def test_free_port_skips_busy_one():
+    import socket
+
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    s.listen()
+    busy = s.getsockname()[1]
+    try:
+        assert cli.free_port(busy) != busy
+    finally:
+        s.close()

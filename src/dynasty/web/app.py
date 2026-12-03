@@ -46,11 +46,11 @@ class TradeIn(BaseModel):
 
 def create_app(ws: Workspace | None, reload: Callable[[], Workspace] | None = None,
                loader: Callable[..., Workspace] | None = None, lookup_client: Client | None = None,
-               error: str | None = None) -> FastAPI:
+               error: str | None = None, choice: tuple[str, int] | None = None) -> FastAPI:
     """`loader(league_id, roster_id, refresh=False)` powers the start screen; without a
     workspace every data route answers 409 until the user picks a league."""
     app = FastAPI(title="Abe trade tool", docs_url=None, redoc_url=None)
-    holder: dict = {"ws": ws, "error": error, "choice": None}
+    holder: dict = {"ws": ws, "error": error, "choice": choice}
 
     def _ws() -> Workspace:
         if holder["ws"] is None:
