@@ -3,12 +3,14 @@
 const S = {
   mode: "winnow", meta: null, board: [], sortKey: null, sortDir: -1,
   partner: null, give: [], get: [], labels: {}, myPicks: [], theirPicks: [],
-  charts: [], evalTimer: null, evalSeq: 0,
+  charts: [], evalTimer: null, evalSeq: 0, posSel: new Set(),
 };
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const num = (v, d = 1) => (v === null || v === undefined ? "—" : Number(v).toFixed(d));
 const int = (v) => (v === null || v === undefined ? "—" : Math.round(v).toLocaleString());
+const POS_GROUPS = { FLEX: ["RB", "WR", "TE"], SFLEX: ["QB", "RB", "WR", "TE"] };
+const ord = (n) => { const r = Math.round(n), t = r % 100; return r + (t >= 11 && t <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" }[r % 10] || "th")); };
 const pct = (v, d = 1) => (v === null || v === undefined ? "—" : (v * 100).toFixed(d) + "%");
 
 async function api(path, opts) {
@@ -27,11 +29,12 @@ async function loadBoard() {
 
 function filtered() {
   const q = $("#q").value.trim().toLowerCase();
-  const pos = $("#f-pos").value, team = $("#f-team").value, age = parseFloat($("#f-age").value);
+  const pos = new Set([...S.posSel].flatMap((x) => POS_GROUPS[x] || [x]));
+  const team = $("#f-team").value, age = parseFloat($("#f-age").value);
   const dart = $("#f-dart").checked, hideMine = $("#f-mine").checked;
   let rows = S.board.filter((p) =>
     (!q || [p.name, p.pos, p.team_name, p.nfl_team].some((x) => String(x || "").toLowerCase().includes(q))) &&
-    (!pos || p.pos === pos) && (!team || String(p.team_id) === team) &&
+    (!pos.size || pos.has(p.pos)) && (!team || String(p.team_id) === team) &&
     (isNaN(age) || (p.age !== null && p.age <= age)) && (!dart || p.dart) && (!hideMine || !p.mine));
   if (S.sortKey) {
     const k = S.sortKey;
@@ -54,8 +57,8 @@ function renderBoard() {
       : p.mine ? `<button class="give" data-give="${p.id}">+ give</button>` : `<button data-get="${p.id}" data-team="${p.team_id}">+ get</button>`;
     return `<tr class="${p.mine ? "mine" : ""}">
       <td class="name" data-open="${p.id}">${esc(p.name)}${p.dart ? '<span class="tag">dart</span>' : ""}</td>
-      <td>${p.pos}</td><td>${esc(p.team_name)}</td><td class="num">${num(p.age, 0)}</td>
-      <td class="num">${num(p.ppg)}</td><td class="num">${num(p.ros_ppg)}</td><td class="num">${int(p.value)}</td>
+      <td>${esc(p.pos)}</td><td>${esc(p.team_name)}</td><td class="num">${num(p.age, 0)}</td>
+      <td class="num">${num(p.ppg)}</td><td class="num">${num(p.ros_ppg)}</td><td class="num">${num(p.playoff_ppg)}</td><td class="num">${int(p.value)}</td>
       <td class="num">${t}</td><td>${btn}</td></tr>`;
   }).join("");
   document.querySelectorAll("#board th").forEach((th) => th.classList.toggle("sorted", th.dataset.k === S.sortKey));
@@ -71,6 +74,13 @@ async function openPlayer(pid) {
   const s = p.season, c = p.career, ph = p.physical, inj = p.injury, sch = p.schedule;
   const ht = ph.height ? `${Math.floor(ph.height / 12)}'${ph.height % 12}"` : "—";
   const games = Object.entries(inj.games).sort((a, b) => b[0] - a[0]).map(([y, g]) => `<span>${y}</span><span>${g} of 17 games</span>`).join("");
+  const up = s.usage_pct || {};
+  const withPct = (txt, v) => v === null || v === undefined ? txt : `${txt} <span class="muted">· ${ord(v)} pct</span>`;
+  const po = sch.playoff_opponents || [];
+  const poText = po.length ? po.map((o) => `W${o.week} ${o.opp ? esc(o.opp) : "BYE"}`).join(" · ") : "unavailable";
+  const eqItem = (r) => `<li><span class="who" data-open="${esc(r.id)}">${esc(r.name)} <span class="muted">${esc(r.pos)} · ${esc(r.team_name)}</span></span>
+      <span class="num">${int(r.value)}</span>${r.mine ? `<button class="give" data-give="${esc(r.id)}">+ give</button>` : `<button data-get="${esc(r.id)}" data-team="${esc(r.team_id)}">+ get</button>`}</li>`;
+  const ev = p.equal_value || { same_pos: [], other_pos: [] };
   const rank = (r) => (r ? ` <span class="muted">(${p.pos}${r})</span>` : "");
   const action = p.mine ? `<button class="give" data-give="${p.id}">+ give</button>` : `<button data-get="${p.id}" data-team="${p.team_id}">+ get</button>`;
   body.innerHTML = `
@@ -83,10 +93,13 @@ async function openPlayer(pid) {
       <span>Points per game (your scoring)</span><span>${num(s.ppg)}${rank(s.ppg_rank)}</span>
       <span>Rest-of-season projection</span><span>${s.ros_ppg === null ? "unavailable" : num(s.ros_ppg) + "/g"}${rank(s.ros_rank)}</span>
       <span>Games played</span><span>${s.gp}</span>
-      <span>Snap share</span><span>${pct(s.snap_share, 0)}</span>
-      <span>Carries / targets per game</span><span>${num(s.carries_pg)} / ${num(s.targets_pg)}</span>
+      <span>Playoff weeks projection</span><span>${s.playoff_ppg === null || s.playoff_ppg === undefined ? "unavailable" : num(s.playoff_ppg) + "/g"}</span>
+      <span>Snap share</span><span>${withPct(pct(s.snap_share, 0), up.snap_share)}</span>
+      <span>Carries per game</span><span>${withPct(num(s.carries_pg), up.carries_pg)}</span>
+      <span>Targets per game</span><span>${withPct(num(s.targets_pg), up.targets_pg)}</span>
       <span>Schedule rest of year (1 = hardest of 32)</span><span>${sch.sos_rank ?? "unavailable"}</span>
       <span>Playoff weeks schedule</span><span>${sch.playoff_sos_rank ?? "unavailable"}</span>
+      <span>Playoff opponents</span><span>${poText}</span>
       ${sch.byes.length ? `<span>Bye still ahead</span><span>week ${sch.byes.join(", ")}</span>` : ""}
     </div>
     <div class="chart"><canvas id="ch-weekly"></canvas></div>
@@ -96,6 +109,10 @@ async function openPlayer(pid) {
       ${c.peak ? `<span>Typical ${p.pos} peak</span><span>ages ${c.peak[0]}–${c.peak[1]}</span>` : ""}
     </div>
     <div class="chart"><canvas id="ch-age"></canvas></div>
+    <h4>Equal value · ${esc(p.pos)}</h4>
+    <ul class="eqv">${ev.same_pos.map(eqItem).join("") || '<li class="muted">None</li>'}</ul>
+    <h4>Equal value · other positions</h4>
+    <ul class="eqv">${ev.other_pos.map(eqItem).join("") || '<li class="muted">None</li>'}</ul>
     <h4>Physical profile</h4>
     <div class="kv">
       <span>Height</span><span>${ht} ${ph.height_pct !== null ? `<span class="muted">(${ph.height_pct.toFixed(0)}th pct ${p.pos})</span>` : ""}</span>
@@ -242,7 +259,7 @@ function renderResult(r) {
 
 // ---------- wiring ----------
 document.addEventListener("click", (e) => {
-  const t = e.target.closest("[data-open],[data-get],[data-give],[data-remove],[data-mode],th[data-k]");
+  const t = e.target.closest("[data-open],[data-get],[data-give],[data-remove],[data-mode],[data-pos],th[data-k]");
   if (!t) return;
   if (t.dataset.open) openPlayer(t.dataset.open);
   else if (t.dataset.get) addGet(t.dataset.get, t.dataset.team);
@@ -256,13 +273,17 @@ document.addEventListener("click", (e) => {
     document.querySelectorAll(".mode button").forEach((b) => b.classList.toggle("on", b === t));
     S.sortKey = null;
     loadBoard().then(evaluate);
+  } else if (t.dataset.pos) {
+    S.posSel.has(t.dataset.pos) ? S.posSel.delete(t.dataset.pos) : S.posSel.add(t.dataset.pos);
+    t.classList.toggle("on", S.posSel.has(t.dataset.pos));
+    renderBoard();
   } else if (t.dataset.k) {
     S.sortDir = S.sortKey === t.dataset.k ? -S.sortDir : (["name", "pos", "team_name"].includes(t.dataset.k) ? 1 : -1);
     S.sortKey = t.dataset.k;
     renderBoard();
   }
 });
-["#q", "#f-pos", "#f-team", "#f-age", "#f-dart", "#f-mine"].forEach((s) => $(s).addEventListener("input", renderBoard));
+["#q", "#f-team", "#f-age", "#f-dart", "#f-mine"].forEach((s) => $(s).addEventListener("input", renderBoard));
 $("#drawer-close").addEventListener("click", () => { $("#drawer").hidden = true; });
 $("#partner").addEventListener("change", async (e) => {
   S.get = [];
@@ -286,6 +307,10 @@ async function init() {
   S.meta = await api("/api/meta");
   const mine = S.meta.teams.find((t) => t.id === S.meta.my_team);
   $("#status").textContent = `${mine ? mine.name : ""} · ${S.meta.season} week ${S.meta.week}${S.meta.in_season ? "" : " · odds unavailable"}`;
+  const tep = $("#tep");
+  tep.hidden = !S.meta.te_premium;
+  tep.textContent = `TE premium +${S.meta.te_premium}`;
+  tep.title = "TEs get this bonus per catch. Points and odds include it; FantasyCalc trade values don't.";
   const others = S.meta.teams.filter((t) => t.id !== S.meta.my_team);
   $("#partner").innerHTML = '<option value="">— pick a team —</option>' + others.map((t) => `<option value="${t.id}">${esc(t.name)}</option>`).join("");
   $("#f-team").innerHTML = '<option value="">All teams</option>' + S.meta.teams.map((t) => `<option value="${t.id}">${esc(t.name)}</option>`).join("");

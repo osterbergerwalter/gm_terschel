@@ -13,6 +13,11 @@ discuss before building. Bigger items get their own design and plan in
   drawer, live trade panel with fairness, recommendation, call-outs and odds.
   See [USAGE.md](USAGE.md).
 
+- **Trade tool polish:** Trade Tool label and TE-premium tag, multi-select
+  positions with FLEX and SUPER FLEX, a playoff points column, playoff
+  opponents and a tough-playoff-schedule call-out, usage percentiles, and
+  equal-value players in the profile.
+
 ## Next up
 
 ### 1. Trade workspace milestone 2: alternatives
@@ -29,9 +34,6 @@ Already designed (see `specs/2026-12-02-trade-workspace-design.md`); it needs a 
 ### 2. Polish from the milestone 1 review
 These are small fixes, best done together in one pass:
 
-- **Playoff-weeks schedule call-out:** flag a player whose weeks 15–17
-  opponents are among the hardest, not only his rest-of-season schedule. This
-  matters most for a contender.
 - **Counter suggestions** can also suggest removing one of your own assets,
   not only asking them to add.
 - Make the fairness bar and the recommendation agree when both sides are
@@ -53,6 +55,11 @@ These are small fixes, best done together in one pass:
 
 Not designed yet. Roughly in order of how much they'd help a contender in
 a dynasty league:
+
+0. **TE premium and kicker values.** FantasyCalc values ignore the league's
+   TE bonus and rate every kicker 0. Look for a TE-premium value source (or
+   adjust TE values by the extra points they score), and give kickers a value
+   from points over a replacement-level kicker.
 
 1. **Rookie draft helper.** Rank incoming rookies by FantasyCalc value plus
    draft capital and size, apply the dart-throw lens, and show what each of

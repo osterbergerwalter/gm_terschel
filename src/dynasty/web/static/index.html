@@ -3,13 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Dynasty GM</title>
+  <title>Dynasty GM · Trade Tool</title>
   <link rel="stylesheet" href="/static/app.css">
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 </head>
 <body>
   <header class="top">
-    <h1>Dynasty GM</h1>
+    <h1>Dynasty GM <span class="sub">· Trade Tool</span></h1>
+    <span id="tep" class="tag" hidden></span>
     <div class="mode" role="group" aria-label="Mode">
       <button data-mode="winnow" class="on">Win-now</button>
       <button data-mode="longterm">Long-term</button>
@@ -22,7 +23,9 @@
     <section class="left">
       <div class="filters">
         <input id="q" type="search" placeholder="Search player, team or position…">
-        <select id="f-pos"><option value="">All positions</option><option>QB</option><option>RB</option><option>WR</option><option>TE</option><option>K</option></select>
+        <div id="f-pos" class="pos-toggles" role="group" aria-label="Positions">
+          <button data-pos="QB">QB</button><button data-pos="RB">RB</button><button data-pos="WR">WR</button><button data-pos="TE">TE</button><button data-pos="K">K</button><button data-pos="FLEX" title="RB / WR / TE">FLEX</button><button data-pos="SFLEX" title="QB / RB / WR / TE">SUPER FLEX</button>
+        </div>
         <select id="f-team"><option value="">All teams</option></select>
         <label>Max age <input id="f-age" type="number" min="20" max="40" step="1" style="width:4.5em"></label>
         <label><input id="f-dart" type="checkbox"> Dart throws</label>
@@ -33,7 +36,7 @@
           <thead><tr>
             <th data-k="name">Player</th><th data-k="pos">Pos</th><th data-k="team_name">Team</th>
             <th data-k="age" class="num">Age</th><th data-k="ppg" class="num">PPG</th>
-            <th data-k="ros_ppg" class="num">ROS/g</th><th data-k="value" class="num">Value</th>
+            <th data-k="ros_ppg" class="num">ROS/g</th><th data-k="playoff_ppg" class="num" title="Projected points per game in your fantasy playoff weeks">PO/g</th><th data-k="value" class="num">Value</th>
             <th data-k="trend_pct" class="num">30d</th><th></th>
           </tr></thead>
           <tbody></tbody>

@@ -45,3 +45,7 @@ def test_third_team_rejected(api, workspace):
 def test_index(api):
     r = api.get("/")
     assert r.status_code == 200 and '<table id="board"' in r.text
+
+
+def test_meta_te_premium(api):
+    assert api.get("/api/meta").json()["te_premium"] == 0.5

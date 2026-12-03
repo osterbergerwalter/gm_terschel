@@ -45,23 +45,31 @@ Options: `--port 9000`, `--no-open` (don't open a browser tab), `--refresh`.
 
 ### Find targets (left: player board)
 
-- Search by player, NFL team or position, or filter by position, league team
-  and max age.
+- Search by player, NFL team or position, or filter by league team and max
+  age.
+- **Position buttons** can be combined: QB, RB, WR, TE, K, **FLEX** (RB/WR/TE)
+  and **SUPER FLEX** (QB/RB/WR/TE). With none selected, every position shows.
 - **Dart throws**: young (24 or under), cheap (bottom half of value at the
   position) players with a bigger frame (height or weight at the 60th
   percentile or above for the position).
 - **Hide mine** hides your own players.
+- **PO/g** is the projected points per game in your fantasy playoff weeks
+  (blank out of season).
 - Click a column header to sort. Your own players have a coloured edge.
 
 ### Look closer (profile drawer)
 
 Click a player's name to see:
 
-- This season: points per game and positional rank, rest-of-season
-  projection, snap share, carries and targets per game, and a weekly
-  actual-vs-projected chart.
+- This season: points per game and positional rank, rest-of-season and
+  playoff-weeks projections, snap share, carries and targets per game, and a
+  weekly actual-vs-projected chart. Snap share, carries and targets also show
+  a percentile against rostered players at the same position with 3 or more
+  games.
 - Schedule: rest-of-year and playoff-weeks difficulty (1 = hardest of 32), and
-  the bye week if it's still ahead.
+  the bye week if it's still ahead, plus his opponents in your playoff weeks.
+- Equal value: the 5 rostered players closest in dynasty value at his
+  position, and the 5 closest at other positions, each with + get or + give.
 - Career outlook: dynasty value, 30-day trend, and where the player sits on
   his position's age curve.
 - Physical profile: height and weight percentiles at his position.
@@ -85,7 +93,7 @@ Click a player's name to see:
        add on your side to keep it fair.
    - **Fairness bar**: total value each side gives, with the ±10% fair band.
    - **Call-outs**: things that could change the negotiation: tough
-     schedule, overlapping byes with your starters, a player who wouldn't
+     schedule (rest of season, and separately your playoff weeks), overlapping byes with your starters, a player who wouldn't
      start for you, injury history, value trending up or down (buy low or
      sell high), and positions where the partner is thin.
    - **This season**: title odds, playoff odds and projected starter points
@@ -130,6 +138,11 @@ uv run dynasty trade --give "2028 1st" --get "Some Player" --with 11
 - **Value**: FantasyCalc dynasty values (superflex, 12 teams, PPR) for players
   and picks. Picks are split into early, mid and late tiers.
 - **Fair** means the two sides' values are within 10% of the larger side.
+- **TE premium**: the header shows your league's TE bonus per catch. Points,
+  projections and odds include it. FantasyCalc values don't, so TEs are a
+  little undervalued in fairness checks.
+- **Kickers** have a FantasyCalc value of 0. They're on the board, but trade
+  value ignores them for now.
 
 ## 5. Development
 

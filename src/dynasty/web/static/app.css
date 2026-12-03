@@ -17,7 +17,9 @@ select, input[type=search], input[type=number] { background: var(--panel); borde
 .muted { color: var(--muted); }
 
 .top { display: flex; align-items: center; gap: 16px; padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
-.top h1 { font-size: 17px; margin: 0; }
+.top h1 { font-size: 17px; margin: 0; white-space: nowrap; }
+.top { flex-wrap: wrap; }
+.top h1 .sub { font-weight: 400; color: var(--muted); }
 .mode button { background: var(--chip); color: var(--text); border-radius: 0; }
 .mode button:first-child { border-radius: 6px 0 0 6px; } .mode button:last-child { border-radius: 0 6px 6px 0; }
 .mode button.on { background: var(--accent); color: #fff; }
@@ -45,7 +47,7 @@ td button.give { background: var(--give); }
 .drawer h2 { margin: 0 30px 2px 0; font-size: 18px; }
 .drawer h4 { margin: 14px 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
 .kv { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; }
-.kv span:nth-child(even) { text-align: right; font-variant-numeric: tabular-nums; }
+.kv span:nth-child(even) { text-align: right; font-variant-numeric: tabular-nums; min-width: 0; overflow-wrap: anywhere; }
 .chart { height: 150px; }
 
 .right { min-height: 0; }
@@ -70,6 +72,16 @@ td button.give { background: var(--give); }
 .error { color: var(--bad); }
 
 @media (max-width: 900px) {
-  .layout { grid-template-columns: 1fr; height: auto; }
+  .layout { grid-template-columns: minmax(0, 1fr); height: auto; }
   .left { height: 70vh; }
 }
+
+.pos-toggles { display: inline-flex; flex-wrap: wrap; }
+.pos-toggles button { background: var(--chip); color: var(--text); border-radius: 0; padding: 4px 8px; border-right: 1px solid var(--line); }
+.pos-toggles button:first-child { border-radius: 6px 0 0 6px; }
+.pos-toggles button:last-child { border-radius: 0 6px 6px 0; border-right: 0; }
+.pos-toggles button.on { background: var(--accent); color: #fff; }
+.eqv { list-style: none; padding: 0; margin: 0 0 6px; }
+.eqv li { display: flex; gap: 8px; align-items: center; padding: 3px 0; border-bottom: 1px solid var(--line); }
+.eqv li .who { flex: 1; cursor: pointer; } .eqv li .who:hover { color: var(--accent); }
+.eqv li button { padding: 1px 8px; font-size: 12px; }

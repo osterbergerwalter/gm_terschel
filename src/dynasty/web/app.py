@@ -41,6 +41,7 @@ def create_app(ws: Workspace, reload: Callable[[], Workspace] | None = None) -> 
             "season": w.state.season,
             "week": w.state.current_week,
             "regular_season": in_season(w.state),
+            "te_premium": float(w.state.scoring.get("bonus_rec_te", 0) or 0),
             "teams": [{"id": rid, "name": t.name} for rid, t in sorted(w.state.teams.items())],
         }
 
