@@ -162,3 +162,16 @@ td.heat { border-radius: 0; }
 span.heat { padding: 0 4px; }
 .rk { font-size: 11px; color: var(--muted); margin-left: 3px; font-variant-numeric: tabular-nums; }
 #add-their-player { margin-bottom: 4px; }
+
+/* player labels */
+.tag.good { color: var(--good); background: color-mix(in srgb, var(--good) 14%, transparent); }
+.tag.bad { color: var(--bad); background: color-mix(in srgb, var(--bad) 12%, transparent); }
+.tag[data-def] { cursor: help; }
+.ptags { margin: 2px 0 4px -4px; }
+/* NFL team colors */
+.phead.teamed { border-left: 5px solid var(--team); padding: 8px 10px; margin: -4px 30px 0 -6px; border-radius: 8px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--team) 24%, transparent), transparent 85%); }
+.phead.teamed .hs-big { box-shadow: 0 0 0 3px var(--team); }
+.map-view { display: block; margin-bottom: 6px; }
+.map-groups[hidden] { display: none; }
+.tag.stud { color: #fff; background: var(--accent); font-weight: 600; }

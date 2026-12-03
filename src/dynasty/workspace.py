@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from itertools import combinations
 from statistics import mean, median
 
+from dynasty.categories import AGE_CURVES, player_labels
 from dynasty.client import Client
 from dynasty.insights import FAIR_BAND, CalloutContext, _benefit, abe_line, callouts, fairness, recommend, share_line
 from dynasty.league import SLEEPER, LeagueState, Pick, load_league_state
@@ -34,7 +35,6 @@ FINDER_SIMS = 1_000
 FINDER_RECHECK = 3  # quick-simulation packages per target re-checked at the full simulation
 LONGTERM_YOUNGER = 2.0  # years younger that makes a slightly cheaper player an upgrade for a long-term build
 LONGTERM_YOUNGER_VALUE = 0.8
-AGE_CURVES = {"QB": (26, 33), "RB": (23, 26), "WR": (24, 28), "TE": (25, 29), "K": (25, 38)}
 
 
 def pick_id(p: Pick) -> str:
@@ -160,8 +160,18 @@ class Workspace:
         return {
             "ppg": position_ranks({k: s.ppg for k, s in self.stats.items()}, self.state),
             "ros": position_ranks({k: self._ros(k) for k in self.stats}, self.state) if self.proj else {},
-            "value": position_ranks({k: v for k, v in self.values.items() if v > 0}, self.state),
+            "value": position_ranks({k: self.values[k] for k in self.stats if self.values.get(k, 0) > 0}, self.state),
         }
+
+    def _labels(self, pid: str, ranks: dict[str, dict[str, int]]) -> list[str]:
+        p = self.state.players[pid]
+        st = self.stats.get(pid)
+        out = ["dart"] if is_dart_throw(pid, self.state, self.values, self.pct) else []
+        return out + player_labels(
+            pos=p.pos, age=p.age, depth=p.depth, trend_pct=self._trend_pct(pid),
+            weekly=st.weekly if st else [], value_rank=ranks["value"].get(pid),
+            prod_rank=(ranks["ros"] if self.proj else ranks["ppg"]).get(pid),
+            games=self.history.get(pid), years_exp=p.years_exp, season=self.state.season)
 
     def board(self, mode: str = "winnow") -> list[dict]:
         rows = []
@@ -180,7 +190,7 @@ class Workspace:
                     "value": self.values.get(pid, 0.0), "trend_pct": self._trend_pct(pid),
                     "dart": is_dart_throw(pid, self.state, self.values, self.pct),
                     "ppg_rank": ranks["ppg"].get(pid), "ros_rank": ranks["ros"].get(pid),
-                    "value_rank": ranks["value"].get(pid),
+                    "value_rank": ranks["value"].get(pid), "labels": self._labels(pid, ranks),
                 })
         if mode == "longterm":
             rows.sort(key=lambda r: -r["value"])
@@ -204,6 +214,7 @@ class Workspace:
         return {
             "id": pid, "name": p.name, "pos": p.pos, "nfl_team": p.team,
             "team_id": rid, "team_name": self.state.teams[rid].name if rid else None, "mine": rid == self.my_team,
+            "labels": self._labels(pid, ranks),
             "season": {"gp": st.gp, "ppg": st.ppg, "ppg_rank": ppg_rank, "ros_ppg": self._ros(pid), "ros_rank": ros_rank,
                        "snap_share": st.snap_share, "carries_pg": st.carries_pg, "targets_pg": st.targets_pg,
                        "usage_pct": self.usage.get(pid, {}), "playoff_ppg": self._playoff_ppg(pid),
@@ -229,14 +240,26 @@ class Workspace:
         teams = []
         for rid, t in sorted(self.state.teams.items()):
             y = self.base_odds[rid].title if in_season else starter_points(self.state, rid, pts)[0]
-            teams.append({"id": rid, "name": t.name, "mine": rid == self.my_team,
-                          "value": roster_value(rid, self.state, self.values), "y": y})
+            ppg, starters = starter_points(self.state, rid, pts)
+            val = {q: self.values.get(q, 0.0) for q in t.players}
+            start_val = sum(val[q] for q in starters)
+            pos_of = {q: self.state.players[q].pos if q in self.state.players else None for q in val}
+            by_pos = {pos: sum(v for q, v in val.items() if pos_of[q] == pos) for pos in ("QB", "RB", "WR", "TE")}
+            aged = [(self.state.players[q].age, v) for q, v in val.items() if v > 0 and pos_of[q] and self.state.players[q].age]
+            total = roster_value(rid, self.state, self.values)
+            teams.append({"id": rid, "name": t.name, "mine": rid == self.my_team, "value": total, "y": y,
+                          "starter_ppg": ppg, "starters_value": start_val, "bench_value": sum(val.values()) - start_val,
+                          # value-weighted, so a team's stars count more than its deep bench
+                          "age": sum(a * v for a, v in aged) / sum(v for _, v in aged) if aged else None,
+                          "by_pos": by_pos | {"Other": sum(val.values()) - sum(by_pos.values()),
+                                              "Picks": sum(pick_value(pk, self.values, self.state)[0] for pk in self.state.picks[rid])}})
         mx, my = median(t["value"] for t in teams), median(t["y"] for t in teams)
         for t in teams:
             hv, hy = t["value"] >= mx, t["y"] >= my
             t["quadrant"] = ("contender" if hy else "rebuild") if hv else ("allin" if hy else "middle")
         return {"in_season": in_season, "median_value": mx, "median_y": my, "teams": teams,
-                "y_label": "Title odds this season" if in_season else "Starters' points per game (last season)"}
+                "y_label": "Title odds this season" if in_season else "Starters' points per game (last season)",
+                "ppg_label": "Starters' projected points per game" if self.proj else "Starters' points per game (last season)"}
 
     def picks(self, roster_id: int) -> list[dict]:
         return [{"id": pick_id(pk), "label": pick_name(pk) + ("" if pk.original_roster_id == roster_id

@@ -1,0 +1,59 @@
+"""Player labels beyond "dart throw". Each label has one rule; the page shows the same rule as its definition."""
+from __future__ import annotations
+
+from statistics import mean
+
+# Ages when a position usually scores the most.
+AGE_CURVES = {"QB": (26, 33), "RB": (23, 26), "WR": (24, 28), "TE": (25, 29), "K": (25, 38)}
+
+STUD = 6               # stud: top 6 at his position by both value and production
+STUD_POSITIONS = {"QB", "RB", "WR", "TE"}
+RELEVANT = 36          # rising / falling, buy low / sell high: only players in the position's top 36
+TREND = 0.15           # rising / falling: 30-day value change of at least 15%
+BREAKOUT_GAMES = 6     # games played before a breakout can count
+BREAKOUT_RATIO = 1.50  # last 3 games at least 50% above his earlier average...
+BREAKOUT_PTS = 6.0     # ...and at least 6 points per game higher...
+ESTABLISHED = 12       # ...and not already a top-12 value at his position
+MARKET_GAP = 12        # buy low / sell high: production and value ranks at least 12 spots apart
+MISSED_GAMES = 5       # injury risk: missed 5+ games...
+MISSED_SEASONS = 2     # ...in at least 2 recent seasons
+SEASON_GAMES = 17
+
+GameLog = list[tuple[int, float | None, float | None]]
+
+
+def player_labels(*, pos: str, age: float | None, depth: int | None, trend_pct: float, weekly: GameLog,
+                  prod_rank: int | None, value_rank: int | None, games: dict[int, int] | None,
+                  years_exp: int | None, season: int) -> list[str]:
+    """Labels in a fixed order. prod_rank is the position rank by production (ROS projection in season)."""
+    out = []
+    if pos in STUD_POSITIONS and prod_rank and value_rank and prod_rank <= STUD and value_rank <= STUD:
+        out.append("stud")
+    if value_rank and value_rank <= RELEVANT:
+        if trend_pct >= TREND:
+            out.append("rising")
+        if trend_pct <= -TREND:
+            out.append("falling")
+    peak = AGE_CURVES.get(pos)
+    if peak and age is not None and age > peak[1] + 0.999:  # past the last peak year
+        out.append("aging")
+    played = [pts for _, pts, _ in weekly if pts is not None]
+    if len(played) >= BREAKOUT_GAMES:
+        before, last = mean(played[:-3]), mean(played[-3:])
+        established = value_rank is not None and value_rank <= ESTABLISHED
+        if last >= before * BREAKOUT_RATIO and last - before >= BREAKOUT_PTS and not established:
+            out.append("breakout")
+    if prod_rank and value_rank:
+        if prod_rank <= RELEVANT and value_rank - prod_rank >= MARKET_GAP:
+            out.append("buy_low")
+        young = peak is not None and age is not None and age < peak[0]
+        if value_rank <= RELEVANT and prod_rank - value_rank >= MARKET_GAP and not young:
+            out.append("sell_high")
+    if games:
+        first = season - (years_exp or 0)
+        rough = sum(1 for yr, gp in games.items() if yr >= first and SEASON_GAMES - gp >= MISSED_GAMES)
+        if rough >= MISSED_SEASONS:
+            out.append("injury_risk")
+    if pos == "RB" and depth == 2:
+        out.append("handcuff")
+    return out

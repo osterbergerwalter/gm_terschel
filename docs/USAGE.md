@@ -52,19 +52,36 @@ Options: `--port 9000`, `--no-open` (don't open a browser tab), `--refresh`.
   age.
 - **Position buttons** can be combined: QB, RB, WR, TE, K, **FLEX** (RB/WR/TE)
   and **SUPER FLEX** (QB/RB/WR/TE). With none selected, every position shows.
-- **Dart throws**: young (24 or under), cheap (bottom half of value at the
-  position) players with a bigger frame (height or weight at the 60th
-  percentile or above for the position).
+- **Labels** show next to a player's name, and the label menu filters the
+  board to one of them. Hover or tap a label for its rule.
+  - **Stud**: top 6 at his position by both dynasty value and production
+    (rest-of-season projection, or points per game out of season).
+  - **Dart throw**: young (24 or under), cheap (bottom half of value at the
+    position) players with a bigger frame (height or weight at the 60th
+    percentile or above for the position).
+  - **Rising / falling**: dynasty value up or down 15% or more in 30 days,
+    for top-36 players at the position by value.
+  - **Breakout**: last 3 games at least 50% and 6 points per game above his
+    earlier average (6+ games), and not already a top-12 value.
+  - **Buy low**: produces like a top-36 player at least 12 spots better than
+    his value rank. **Sell high**: valued in the top 36, at least 12 spots
+    better than he produces, and not a young prospect. Production is the
+    rest-of-season projection (points per game out of season).
+  - **Aging vet**: past his position's usual peak (QB 33, RB 26, WR 28, TE 29).
+  - **Injury risk**: missed 5+ games in at least 2 of his last 3 seasons.
+  - **Handcuff**: second RB on his NFL team's depth chart.
 - **Hide mine** hides your own players.
 - **PO/g** is the projected points per game in your fantasy playoff weeks
   (blank out of season).
 - Click a column header to sort. Your own players have a coloured edge.
 - **Position ranks** sit next to PPG, ROS/g and Value (RB3 = the 3rd best RB
-  in the NFL by that number).
+  rostered in your league by that number).
+- Headshots have a ring in the player's NFL team color; the profile header
+  uses it too.
 - **Colours**: PPG, ROS/g, PO/g and Value are shaded from green (top fifth of
   rostered players at that position) to red (bottom fifth).
 - **Definitions**: hover, focus or tap any dotted-underlined label (PPG,
-  ROS/g, PO/g, Value, 30d, dart, percentiles, schedule) to see what it means.
+  ROS/g, PO/g, Value, 30d, labels, percentiles, schedule) to see what it means.
 
 ### Look closer (profile drawer)
 
@@ -156,6 +173,15 @@ the league middle and split teams into four groups:
 
 Click a dot, or a name in the lists below the chart, to make that team your
 trade partner.
+
+The **View** menu plots the league other ways:
+
+- **Value vs points**: dynasty value against starters' points per game.
+- **Starters vs bench**: value in each team's best lineup against value on
+  its bench. Deep benches can pay for an upgrade.
+- **Age vs value**: younger teams are higher (age weighted by value).
+- **Value by position**: each team's value split into QB, RB, WR, TE and
+  picks, so you can see where a team is thin.
 
 Adding a player from a third team asks before switching partners, because a
 trade is always between you and one other team.

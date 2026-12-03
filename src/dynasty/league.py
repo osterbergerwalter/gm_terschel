@@ -23,6 +23,7 @@ class Player:
     years_exp: int | None = None
     injury_part: str | None = None
     birth_date: str | None = None
+    depth: int | None = None  # order on his NFL team's depth chart (1 = starter)
 
 
 @dataclass
@@ -95,6 +96,7 @@ def _player(pid: str, raw: dict) -> Player:
         years_exp=_int(raw.get("years_exp")),
         injury_part=raw.get("injury_body_part"),
         birth_date=raw.get("birth_date"),
+        depth=_int(raw.get("depth_chart_order")),
     )
 
 

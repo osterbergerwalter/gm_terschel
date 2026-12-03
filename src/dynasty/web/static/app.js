@@ -12,8 +12,23 @@ const num = (v, d = 1) => (v === null || v === undefined ? "—" : Number(v).toF
 const int = (v) => (v === null || v === undefined ? "—" : Math.round(v).toLocaleString());
 // Sleeper's public headshot CDN; picks (ids like 2028-1-5) have no photo.
 const isPick = (id) => /^\d{4}-\d+-\d+$/.test(id);
-const head = (id, cls = "hs") => isPick(id) ? "" :
-  `<img class="${cls}" src="https://sleepercdn.com/content/nfl/players/thumb/${encodeURIComponent(id)}.jpg" alt="" loading="lazy" onerror="this.style.visibility='hidden'">`;
+const head = (id, cls = "hs", nfl = null) => isPick(id) ? "" :
+  `<img class="${cls}"${teamRing(nfl)} src="https://sleepercdn.com/content/nfl/players/thumb/${encodeURIComponent(id)}.jpg" alt="" loading="lazy" onerror="this.style.visibility='hidden'">`;
+// NFL team colors [primary, secondary], by Sleeper's team abbreviation.
+const NFL_COLORS = {
+  ARI: ["#97233F", "#000000"], ATL: ["#A71930", "#000000"], BAL: ["#241773", "#9E7C0C"], BUF: ["#00338D", "#C60C30"],
+  CAR: ["#0085CA", "#101820"], CHI: ["#0B162A", "#C83803"], CIN: ["#FB4F14", "#000000"], CLE: ["#311D00", "#FF3C00"],
+  DAL: ["#003594", "#869397"], DEN: ["#FB4F14", "#002244"], DET: ["#0076B6", "#B0B7BC"], GB: ["#203731", "#FFB612"],
+  HOU: ["#03202F", "#A71930"], IND: ["#002C5F", "#A2AAAD"], JAX: ["#006778", "#D7A22A"], KC: ["#E31837", "#FFB81C"],
+  LAC: ["#0080C6", "#FFC20E"], LAR: ["#003594", "#FFA300"], LV: ["#000000", "#A5ACAF"], MIA: ["#008E97", "#FC4C02"],
+  MIN: ["#4F2683", "#FFC62F"], NE: ["#002244", "#C60C30"], NO: ["#D3BC8D", "#101820"], NYG: ["#0B2265", "#A71930"],
+  NYJ: ["#125740", "#000000"], PHI: ["#004C54", "#A5ACAF"], PIT: ["#FFB612", "#101820"], SEA: ["#002244", "#69BE28"],
+  SF: ["#AA0000", "#B3995D"], TB: ["#D50A0A", "#34302B"], TEN: ["#0C2340", "#4B92DB"], WAS: ["#5A1414", "#FFB612"],
+};
+const lum = (hex) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+// The team color that shows up best as a thin ring: primary, unless it's nearly black.
+const teamAccent = (nfl) => { const c = NFL_COLORS[nfl]; return c ? (lum(c[0]) < 0.08 && lum(c[1]) > 0.08 ? c[1] : c[0]) : null; };
+const teamRing = (nfl) => { const c = teamAccent(nfl); return c ? ` style="box-shadow:0 0 0 2px ${c}"` : ""; };
 const POS_GROUPS = { FLEX: ["RB", "WR", "TE"], SFLEX: ["QB", "RB", "WR", "TE"] };
 const ord = (n) => { const r = Math.round(n), t = r % 100; return r + (t >= 11 && t <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" }[r % 10] || "th")); };
 const pct = (v, d = 1) => (v === null || v === undefined ? "—" : (v * 100).toFixed(d) + "%");
@@ -25,15 +40,31 @@ const DEFS = {
   po: "Projected points per game in your fantasy playoff weeks.",
   value: "Dynasty trade value from FantasyCalc for this league's format. Higher is worth more in a trade.",
   trend: "Change in dynasty value over the last 30 days.",
-  rank: "Position rank among every NFL player at the position: RB3 is the 3rd best RB by that number.",
+  rank: "Position rank among players rostered in your league: RB3 is the 3rd best rostered RB by that number.",
   pct: "Percentile within the position, among players with 3+ games: 90th means higher than 90% of them.",
   snap: "Share of his team's offensive snaps he played.",
   sos: "Schedule rank: how many points his remaining opponents allow to his position, against every NFL team's schedule. 1 = hardest of 32, 32 = easiest.",
   posos: "Same schedule rank, for your fantasy playoff weeks only. 1 = hardest of 32.",
   peak: "Ages when players at this position usually score the most.",
   dart: "Dart throw: 24 or younger, valued at or below the median for his position, and in the top 40% at his position for height or weight. A cheap bet on upside.",
+  stud: "Stud: a top-6 player at his position by both dynasty value and production (rest-of-season projection, or points per game out of season). Elite now and later.",
+  rising: "Rising: dynasty value up 15% or more in the last 30 days, for a top-36 player at his position by value.",
+  falling: "Falling: dynasty value down 15% or more in the last 30 days, for a top-36 player at his position by value.",
+  aging: "Aging vet: older than his position's usual peak (QB past 33, RB past 26, WR past 28, TE past 29).",
+  breakout: "Breakout: in his last 3 games he scored at least 50% and 6 points per game more than his earlier average (6+ games played), and he isn't already a top-12 value at his position.",
+  buy_low: "Buy low: he produces (rest-of-season projection, or points per game out of season) like a top-36 player at his position, at least 12 spots better than his value rank. The market hasn't caught up.",
+  sell_high: "Sell high: he's valued as a top-36 player at his position, at least 12 spots better than he produces, and he's not a young prospect (at or past the start of his position's peak).",
+  injury_risk: "Injury risk: missed 5 or more games in at least 2 of the last 3 seasons he was in the league.",
+  handcuff: "Handcuff: second running back on his NFL team's depth chart. He'd start if the starter got hurt.",
   colors: "Green is better, red is worse, compared with rostered players at the same position.",
 };
+// Board and profile tags, in the order the server sends them. Tone colors the tag.
+const LABELS = {
+  stud: ["stud", "stud"], dart: ["dart", ""], rising: ["rising", "good"], falling: ["falling", "bad"], aging: ["aging vet", "bad"],
+  breakout: ["breakout", "good"], buy_low: ["buy low", "good"], sell_high: ["sell high", "bad"],
+  injury_risk: ["injury risk", "bad"], handcuff: ["handcuff", ""],
+};
+const tags = (labels) => (labels || []).map((k) => LABELS[k] ? `<span class="tag ${LABELS[k][1]}" tabindex="0" data-def="${k}">${LABELS[k][0]}</span>` : "").join("");
 const def = (key, label) => `<span class="def" tabindex="0" data-def="${key}">${label}</span>`;
 
 // Rostered players' numbers by position, so a number can be colored by where it stands.
@@ -76,11 +107,11 @@ function filtered() {
   const q = $("#q").value.trim().toLowerCase();
   const pos = new Set([...S.posSel].flatMap((x) => POS_GROUPS[x] || [x]));
   const team = $("#f-team").value, age = parseFloat($("#f-age").value);
-  const dart = $("#f-dart").checked, hideMine = $("#f-mine").checked;
+  const label = $("#f-label").value, hideMine = $("#f-mine").checked;
   let rows = S.board.filter((p) =>
     (!q || [p.name, p.pos, p.team_name, p.nfl_team].some((x) => String(x || "").toLowerCase().includes(q))) &&
     (!pos.size || pos.has(p.pos)) && (!team || String(p.team_id) === team) &&
-    (isNaN(age) || (p.age !== null && p.age <= age)) && (!dart || p.dart) && (!hideMine || !p.mine));
+    (isNaN(age) || (p.age !== null && p.age <= age)) && (!label || p.labels.includes(label)) && (!hideMine || !p.mine));
   if (S.sortKey) {
     const k = S.sortKey;
     rows = [...rows].sort((a, b) => {
@@ -101,7 +132,7 @@ function renderBoard() {
     const btn = inTrade.has(p.id) ? `<span class="muted">in trade</span>`
       : p.mine ? `<button class="give" data-give="${p.id}">+ give</button>` : `<button data-get="${p.id}" data-team="${p.team_id}">+ get</button>`;
     return `<tr class="${p.mine ? "mine" : ""}">
-      <td class="name" data-open="${esc(p.id)}">${head(p.id)}${esc(p.name)}${p.dart ? `<span class="tag" data-def="dart">dart</span>` : ""}</td>
+      <td class="name" data-open="${esc(p.id)}">${head(p.id, "hs", p.nfl_team)}${esc(p.name)}${tags(p.labels)}</td>
       <td>${esc(p.pos)}</td><td>${esc(p.team_name)}</td><td class="num">${num(p.age, 0)}</td>
       <td class="num ${heat(standing("ppg", p.pos, p.ppg))}">${num(p.ppg)}${rk(p.pos, p.ppg_rank)}</td>
       <td class="num ${heat(standing("ros_ppg", p.pos, p.ros_ppg))}">${num(p.ros_ppg)}${rk(p.pos, p.ros_rank)}</td>
@@ -137,8 +168,9 @@ async function openPlayer(pid) {
     : `<button data-get="${esc(p.id)}" data-team="${esc(p.team_id)}">+ get</button>
        <button class="ghost" data-offers="${esc(p.id)}" data-team="${esc(p.team_id)}" title="Add him to the trade and let Abe build fair offers">Find offers</button>`;
   body.innerHTML = `
-    <div class="phead">${head(p.id, "hs-big")}<div>
+    <div class="phead${teamAccent(p.nfl_team) ? " teamed" : ""}" style="${teamAccent(p.nfl_team) ? `--team:${teamAccent(p.nfl_team)}` : ""}">${head(p.id, "hs-big")}<div>
     <h2>${esc(p.name)}</h2>
+    ${p.labels.length ? `<div class="ptags">${tags(p.labels)}</div>` : ""}
     <div class="muted">${p.pos} · ${esc(p.nfl_team || "FA")} · ${esc(p.team_name)} · age ${num(c.age, 1)} · ${c.years_exp ?? "?"} yrs exp
       ${c.draft_year ? `· drafted ${c.draft_year} R${c.draft_round}` : ""}</div>
     <div style="margin-top:8px">${action}</div></div></div>
@@ -499,7 +531,7 @@ document.addEventListener("click", (e) => {
 }, true);
 document.addEventListener("scroll", hideTip, true);
 
-["#q", "#f-team", "#f-age", "#f-dart", "#f-mine"].forEach((s) => $(s).addEventListener("input", renderBoard));
+["#q", "#f-team", "#f-age", "#f-label", "#f-mine"].forEach((s) => $(s).addEventListener("input", renderBoard));
 $("#drawer-close").addEventListener("click", () => { $("#drawer").hidden = true; });
 $("#partner").addEventListener("change", async (e) => {
   S.get = [];
