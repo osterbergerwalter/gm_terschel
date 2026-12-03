@@ -57,5 +57,5 @@
 
 - [ ] Test `test_meta_te_premium` (fixture league → 0.5); run fail → implement → pass.
 - [ ] Page: title "Dynasty GM · Trade Tool"; TE-premium tag from meta; replace `#f-pos` select with toggle buttons (QB RB WR TE K FLEX SUPER FLEX; union of covered positions; none = all); `PO/g` column after ROS/g; drawer shows "62% · 81st pct" for the three usage stats, playoff opponents row, and an "Equal value" section (two lists, + get / + give via existing handlers). Escape every server string with `esc()`.
-- [ ] Docs: USAGE (new filter, PO/g, percentiles, equal value, TE premium note that values aren't TEP-adjusted); ROADMAP (TE-premium value source; mark playoff call-out done).
+- [ ] Docs: USAGE (new filter, PO/g, percentiles, equal value, TE premium note that values aren't TEP-adjusted); ROADMAP (TE-premium value source; kicker value, since FantasyCalc gives kickers 0, e.g. derived from points over replacement; mark playoff call-out done).
 - [ ] Browser check on the live league: toggles, FLEX+QB, column sort, drawer sections, playoff call-out on a trade, no console errors. Commit `feat: trade tool page polish`.

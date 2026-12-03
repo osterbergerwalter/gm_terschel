@@ -50,5 +50,5 @@ Styling, chip layout, percentile wording.
 ## Non-goals
 
 Changing title-odds math (already simulates the playoff bracket); a
-TE-premium value source (roadmap); similar-player matching by stats
+TE-premium value source and a value for kickers, which FantasyCalc rates 0 (both roadmap); similar-player matching by stats
 (milestone 2).
