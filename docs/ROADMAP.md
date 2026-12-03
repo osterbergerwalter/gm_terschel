@@ -56,28 +56,28 @@ These are small fixes, best done together in one pass:
 Not designed yet. Roughly in order of how much they'd help a contender in
 a dynasty league:
 
-0. **TE premium and kicker values.** FantasyCalc values ignore the league's
+1. **TE premium and kicker values.** FantasyCalc values ignore the league's
    TE bonus and rate every kicker 0. Look for a TE-premium value source (or
    adjust TE values by the extra points they score), and give kickers a value
    from points over a replacement-level kicker.
 
-1. **Rookie draft helper.** Rank incoming rookies by FantasyCalc value plus
+2. **Rookie draft helper.** Rank incoming rookies by FantasyCalc value plus
    draft capital and size, apply the dart-throw lens, and show what each of
    your picks is likely to land.
-2. **Second value source.** Show KeepTradeCut (or another market) next to
+3. **Second value source.** Show KeepTradeCut (or another market) next to
    FantasyCalc and flag big disagreements, since those are where trades get
    made.
-3. **Roster window view.** Your team's value and age by position over the next
+4. **Roster window view.** Your team's value and age by position over the next
    3 seasons, to see when the contending window closes and what to buy or
    sell ahead of it.
-4. **Back-tests.** Replay past league trades: did the tool's recommendation
+5. **Back-tests.** Replay past league trades: did the tool's recommendation
    match how they turned out? This calibrates the +1 point title-odds bar and
    the 10% fairness band. (One worked example is in `backtests/`.)
-5. **Athletic testing.** Add 40 time, size and RAS-style scores to the
+6. **Athletic testing.** Add 40 time, size and RAS-style scores to the
    physical profile once there's a reliable free source.
-6. **Free agents and waivers.** Add unrostered players to the board, with an
+7. **Free agents and waivers.** Add unrostered players to the board, with an
    in-season "best pickup for my lineup" list.
-7. **Notifications.** A weekly note on market movers among your players and
+8. **Notifications.** A weekly note on market movers among your players and
    targets (value trend at or past ±5%).
 
 ## Ground rules that carry forward
