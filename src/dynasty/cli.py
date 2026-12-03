@@ -16,8 +16,8 @@ from dynasty.simulate import Odds, SeasonOver, in_season, remaining_weeks, simul
 from dynasty.trade import AmbiguousName, Trade, apply_trade, find_team, parse_asset
 from dynasty.values import SOURCE, load_values, pick_value, roster_value
 
-DEFAULT_LEAGUE = "100000000000000000"
-DEFAULT_TEAM = "5"
+LEAGUE_ENV = "DYNASTY_LEAGUE_ID"
+TEAM_ENV = "DYNASTY_TEAM"
 SEEDING_NOTE = "Seeding: 4 division winners (by wins, then points for), then 2 wildcards."
 
 app = typer.Typer(add_completion=False, no_args_is_help=True, help="Dynasty trade evaluator for a Sleeper league.")
@@ -50,7 +50,7 @@ def _signed_pct(x: float) -> str:
 
 
 @app.command()
-def odds(league: str = typer.Option(DEFAULT_LEAGUE, help="Sleeper league id"),
+def odds(league: str = typer.Option(..., envvar=LEAGUE_ENV, help=f"Sleeper league id (or set {LEAGUE_ENV})"),
          sims: int = typer.Option(10_000, help="Number of simulated seasons"),
          refresh: bool = typer.Option(False, help="Ignore cached data")):
     """Playoff and title odds for every team."""
@@ -106,8 +106,8 @@ def _starter_ppg(state: LeagueState, rid: int, ppg: dict[str, float]) -> float:
 def trade(give: list[str] = typer.Option([], "--give", help="Asset you give (player name or pick like '2028 1st' or '2027 3rd (7)')"),
           get: list[str] = typer.Option([], "--get", help="Asset you get"),
           with_: str = typer.Option(..., "--with", help="Other team: roster id, team name or owner"),
-          team: str = typer.Option(DEFAULT_TEAM, help="Your team"),
-          league: str = typer.Option(DEFAULT_LEAGUE, help="Sleeper league id"),
+          team: str = typer.Option(..., envvar=TEAM_ENV, help=f"Your team: roster id, team name or owner (or set {TEAM_ENV})"),
+          league: str = typer.Option(..., envvar=LEAGUE_ENV, help=f"Sleeper league id (or set {LEAGUE_ENV})"),
           sims: int = typer.Option(10_000, help="Number of simulated seasons"),
           refresh: bool = typer.Option(False, help="Ignore cached data")):
     """How a trade changes both teams' odds and dynasty value."""

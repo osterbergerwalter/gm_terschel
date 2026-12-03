@@ -43,7 +43,7 @@ def test_unknown_name(state):
 
 def test_find_team(state):
     assert find_team("11", state) == 11
-    assert find_team("team5", state) == 5
+    assert find_team("team 5", state) == 5
     assert find_team("manager5", state) == 5
 
 

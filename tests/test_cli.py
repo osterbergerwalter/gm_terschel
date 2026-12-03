@@ -17,6 +17,8 @@ def fake(monkeypatch):
     routes[FANTASYCALC_URL] = load("fantasycalc.json")
     routes[SEASON_STATS_URL.format(season=2026)] = load("proj_14.json")
     client = FakeClient(routes)
+    monkeypatch.setenv(cli.LEAGUE_ENV, LEAGUE_ID)
+    monkeypatch.setenv(cli.TEAM_ENV, "5")
     monkeypatch.setattr(cli, "make_client", lambda refresh: client)
     monkeypatch.setattr(cli, "fit_residual_sd", lambda state, weeks, client: SD)
     return client
@@ -82,3 +84,9 @@ def test_playoffs_footer(fake, monkeypatch):
     r = runner.invoke(cli.app, ["trade", "--give", "2029 1st", "--with", "11"], terminal_width=140)
     assert r.exit_code == 0, r.output
     assert "Playoffs under way" in r.output and "Offseason" not in r.output
+
+
+def test_league_id_required(fake, monkeypatch):
+    monkeypatch.delenv(cli.LEAGUE_ENV)
+    r = runner.invoke(cli.app, ["odds", "--sims", "100"])
+    assert r.exit_code != 0 and "DYNASTY_LEAGUE_ID" in r.output

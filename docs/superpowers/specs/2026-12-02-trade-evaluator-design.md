@@ -1,7 +1,7 @@
 # Dynasty Trade Evaluator — Design
 
 Date: 2026-12-02
-League: Example's Dynasty (Sleeper league `100000000000000000`)
+League: Example Dynasty (Sleeper league `100000000000000000`)
 Owner's team: Team 5 (roster_id 5, user `manager5`)
 
 ## Why
