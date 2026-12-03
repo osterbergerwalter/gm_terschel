@@ -8,7 +8,7 @@ import numpy as np
 
 from dynasty.league import LeagueState
 from dynasty.lineup import optimal_lineup
-from dynasty.playoffs import seed_playoffs
+from dynasty.playoffs import draft_slots, order_nonplayoff, order_playoff, seed_playoffs
 
 N_PLAYOFF_WEEKS = 3
 DEFAULT_SD = 6.0
@@ -23,6 +23,7 @@ class Odds:
     playoffs: float
     title: float
     proj_ppw: float
+    draft_slots: tuple[float, ...] = ()  # P(next rookie draft slot 1..n), linear draft
 
 
 def in_season(state: LeagueState) -> bool:
@@ -46,7 +47,7 @@ def _starters(state: LeagueState, rid: int, week_proj: dict[str, float]) -> list
 
 
 def simulate(state: LeagueState, proj: dict[int, dict[str, float]], sd: dict[str, float],
-             n: int = 10_000, seed: int = 2026) -> dict[int, Odds]:
+             n: int = 10_000, seed: int = 2026, nonplayoff_rule: str = "record") -> dict[int, Odds]:
     """Odds per roster_id.
 
     Random draws are keyed by (seed, week, player id) over the union of players in
@@ -100,6 +101,7 @@ def simulate(state: LeagueState, proj: dict[int, dict[str, float]], sd: dict[str
     division = {r: state.teams[r].division for r in rids}
     made = np.zeros(len(rids))
     titles = np.zeros(len(rids))
+    slots = np.zeros((len(rids), len(rids)))  # [team col, slot - 1]
     w1, w2, w3 = (scores[w] for w in po_weeks)
     for i in range(n):
         seeds = seed_playoffs(dict(zip(rids, wins[i])), dict(zip(rids, pf[i])), division)
@@ -114,9 +116,22 @@ def simulate(state: LeagueState, proj: dict[int, dict[str, float]], sd: dict[str
         f1 = play(c[0], r1a, w2)
         f2 = play(c[1], r1b, w2)
         top, other = (f1, f2) if c.index(f1) < c.index(f2) else (f2, f1)
-        titles[play(top, other, w3)] += 1
+        champ = play(top, other, w3)
+        titles[champ] += 1
+
+        # Draft slots: non-playoff teams first, then playoff teams by the round they went out in.
+        out_round = {rids[x]: 1 for x in (c[3], c[4], c[2], c[5]) if x not in (r1a, r1b)}
+        out_round |= {rids[x]: 2 for x in (c[0], r1a, c[1], r1b) if x not in (f1, f2)}
+        out_round[rids[other if champ == top else top]] = 3
+        rest = [r for r in rids if r not in seeds]
+        order = draft_slots(
+            order_nonplayoff(rest, dict(zip(rids, wins[i])), dict(zip(rids, pf[i])), nonplayoff_rule),
+            order_playoff(seeds, out_round, rids[champ]))
+        for r, s_ in order.items():
+            slots[col[r], s_ - 1] += 1
 
     return {
-        r: Odds(playoffs=made[col[r]] / n, title=titles[col[r]] / n, proj_ppw=proj_total[col[r]] / len(weeks))
+        r: Odds(playoffs=made[col[r]] / n, title=titles[col[r]] / n, proj_ppw=proj_total[col[r]] / len(weeks),
+                draft_slots=tuple(float(x) for x in slots[col[r]] / n))
         for r in rids
     }
