@@ -79,3 +79,68 @@ def test_headshot_missing(api, monkeypatch):
 def test_headshot_ascii_digits_only(api):
     assert api.get("/api/headshot/٤٠٣٤").status_code == 400
     assert api.get("/api/headshot/04034").status_code == 400
+
+
+# ---------- start screen ----------
+@pytest.fixture
+def setup_api(tmp_path, monkeypatch, workspace):
+    from tests.test_settings import setup_routes
+    from tests.conftest import FakeClient
+
+    monkeypatch.setenv("ABE_HOME", str(tmp_path))
+    loaded = []
+
+    def loader(league_id, roster_id, refresh=False):
+        loaded.append((league_id, roster_id))
+        return workspace
+
+    app = create_app(None, loader=loader, lookup_client=FakeClient(setup_routes()))
+    return TestClient(app), loaded
+
+
+def test_api_needs_setup_first(setup_api):
+    c, _ = setup_api
+    assert c.get("/api/board").status_code == 409
+    assert c.get("/api/meta").status_code == 409
+    assert c.get("/api/setup/status").json()["ready"] is False
+
+
+def test_setup_flow_saves_choice(setup_api):
+    from dynasty.settings import load_settings
+    from tests.conftest import LEAGUE_ID
+
+    c, loaded = setup_api
+    leagues = c.get("/api/setup/leagues", params={"username": "someone"}).json()
+    lid = leagues[0]["league_id"]
+    teams = c.get("/api/setup/teams", params={"league_id": lid, "user_id": leagues[0]["user_id"]}).json()
+    assert len(teams) == 12
+    r = c.post("/api/setup", json={"league_id": LEAGUE_ID, "roster_id": 5})
+    assert r.status_code == 200 and loaded == [(LEAGUE_ID, 5)]
+    assert load_settings() == {"league_id": LEAGUE_ID, "roster_id": 5}
+    meta = c.get("/api/meta").json()
+    assert meta["my_team"] == 5 and meta["values"] == "dynasty, superflex, 12 teams, PPR"
+
+
+def test_setup_unknown_user(setup_api):
+    c, _ = setup_api
+    r = c.get("/api/setup/leagues", params={"username": "nobody"})
+    assert r.status_code == 404 and "No Sleeper user" in r.json()["detail"]
+
+
+def test_setup_load_failure_is_reported(tmp_path, monkeypatch):
+    from dynasty.client import DataError
+
+    monkeypatch.setenv("ABE_HOME", str(tmp_path))
+
+    def loader(league_id, roster_id, refresh=False):
+        raise DataError("league not found")
+
+    c = TestClient(create_app(None, loader=loader, error="Couldn't load your saved league: gone"))
+    assert c.get("/api/setup/status").json() == {"ready": False, "error": "Couldn't load your saved league: gone"}
+    r = c.post("/api/setup", json={"league_id": "1", "roster_id": 1})
+    assert r.status_code == 502 and "league not found" in r.json()["detail"]
+
+
+def test_picks_need_setup(setup_api):
+    c, _ = setup_api
+    assert c.get("/api/picks/5").status_code == 409
