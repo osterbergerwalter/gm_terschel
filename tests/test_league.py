@@ -1,3 +1,6 @@
+import pytest
+
+from tests.conftest import LEAGUE_ID
 from dynasty.league import Pick
 
 
@@ -61,3 +64,42 @@ def test_player_physical_fields(state):
     p = next(p for p in state.players.values() if p.name == "Tony Pollard")
     assert (p.height, p.weight, p.years_exp) == (72, 209, 7)
     assert p.birth_date == "1997-04-30"
+
+
+def test_bracket_slot_odds_round_one_done(state, fake_client):
+    from tests.conftest import load
+    from dynasty.league import bracket_slot_odds
+
+    odds = bracket_slot_odds(state, load("winners_bracket.json"))
+    n = state.n_teams
+    playoff = {8, 1, 9, 3, 5, 11}
+    for rid, p in odds.items():
+        assert len(p) == n and abs(sum(p) - 1) < 1e-9
+        if rid not in playoff:
+            assert max(p) == 1.0 and p.index(1.0) < 6
+    assert odds[5][6] == 1.0 and odds[9][7] == 1.0          # round-1 losers, worse seed (5) first
+    for rid in (8, 1, 3, 11):
+        assert odds[rid][8:] == pytest.approx((0.25,) * 4)
+
+
+def test_bracket_slot_odds_finished(state):
+    from dynasty.league import bracket_slot_odds
+
+    br = [{"r": 1, "m": 1, "t1": 3, "t2": 5, "w": 3, "l": 5}, {"r": 1, "m": 2, "t1": 9, "t2": 11, "w": 11, "l": 9},
+          {"r": 2, "m": 3, "t1": 8, "t2": 3, "w": 8, "l": 3}, {"r": 2, "m": 4, "t1": 1, "t2": 11, "w": 11, "l": 1},
+          {"r": 3, "m": 6, "t1": 8, "t2": 11, "w": 11, "l": 8, "p": 1}]
+    odds = bracket_slot_odds(state, br)
+    assert [odds[r].index(1.0) + 1 for r in (5, 9, 3, 1, 8, 11)] == [7, 8, 9, 10, 11, 12]
+
+
+def test_bracket_slot_odds_empty(state):
+    from dynasty.league import bracket_slot_odds
+
+    assert bracket_slot_odds(state, []) == {}
+
+
+def test_load_bracket(fake_client):
+    from dynasty.league import SLEEPER, load_bracket
+
+    fake_client.routes[f"{SLEEPER}/league/{LEAGUE_ID}/winners_bracket"] = {"oops": 1}
+    assert load_bracket(LEAGUE_ID, fake_client) == []

@@ -172,3 +172,45 @@ def load_league_state(league_id: str, client: Client) -> LeagueState:
         n_teams=int(league.get("total_rosters") or len(teams)),
         playoff_teams=int(settings.get("playoff_teams") or 6),
     )
+
+
+def load_bracket(league_id: str, client: Client) -> list[dict]:
+    """Sleeper's winners bracket ([] before it exists or on an unexpected shape)."""
+    data = client.get_json(f"{SLEEPER}/league/{league_id}/winners_bracket")
+    return data if isinstance(data, list) else []
+
+
+def bracket_slot_odds(state: LeagueState, bracket: list[dict], rule: str = "record") -> dict[int, tuple[float, ...]]:
+    """Next rookie draft slot odds once the regular season is over: non-playoff teams by final standings
+    (exact), playoff teams by the rounds decided so far; teams whose finish is still open are spread evenly
+    over the slots left. {} if the bracket isn't usable."""
+    from dynasty.playoffs import order_nonplayoff, seed_playoffs
+
+    main = [g for g in bracket if g.get("p") in (None, 1)]  # placement games (3rd, 5th) don't set the order
+    in_bracket = {g[k] for g in main for k in ("t1", "t2") if g.get(k) is not None}
+    if len(in_bracket) != state.playoff_teams:
+        return {}
+    t = state.teams.values()
+    wins, pf = {x.roster_id: x.wins for x in t}, {x.roster_id: x.pf for x in t}
+    standings = seed_playoffs(wins, pf, {x.roster_id: x.division for x in t}, n_seeds=len(state.teams))
+    seeds = [r for r in standings if r in in_bracket]
+    n = state.n_teams
+    order = order_nonplayoff([r for r in state.teams if r not in in_bracket], wins, pf, rule)
+    open_teams = list(in_bracket)
+    for rnd in sorted({g["r"] for g in main}):
+        games = [g for g in main if g["r"] == rnd]
+        if any(g.get("w") is None for g in games):
+            break
+        losers = sorted((g["l"] for g in games), key=lambda r: -seeds.index(r))
+        order += losers
+        open_teams = [r for r in open_teams if r not in losers]
+        if rnd == max(g["r"] for g in main):
+            order += [g["w"] for g in games]
+            open_teams = []
+    out: dict[int, tuple[float, ...]] = {}
+    for i, rid in enumerate(order):
+        out[rid] = tuple(1.0 if s == i else 0.0 for s in range(n))
+    spread = 1.0 / len(open_teams) if open_teams else 0.0
+    for rid in open_teams:
+        out[rid] = tuple(spread if s >= len(order) else 0.0 for s in range(n))
+    return out
