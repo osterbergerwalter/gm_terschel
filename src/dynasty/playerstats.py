@@ -133,6 +133,17 @@ def games_played(client: Client, seasons: list[int]) -> dict[str, dict[int, int]
     return out
 
 
+def games_started(client: Client, seasons: list[int]) -> dict[int, dict[str, int]]:
+    """Season -> player -> games started, for seasons whose rows report starts at all.
+    A player missing from a season that reports starts started none."""
+    out: dict[int, dict[str, int]] = {}
+    for season in seasons:
+        rows = _rows(client, SEASON_STATS_URL.format(season=season), PAST_MAX_AGE)
+        if any("gs" in (r["stats"] or {}) for r in rows):
+            out[season] = {r["player_id"]: int((r["stats"] or {}).get("gs", 0) or 0) for r in rows}
+    return out
+
+
 def past_top_finishes(client: Client, seasons: list[int], state: LeagueState,
                       top: int = 6, min_gp: int = 8) -> dict[str, list[int]]:
     """Seasons each player finished in his position's top `top` by points per game (league scoring),

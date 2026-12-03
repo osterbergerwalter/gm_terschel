@@ -121,3 +121,16 @@ def test_past_top_finishes(state):
     client = FakeClient({SEASON_STATS_URL.format(season=2025): rows})
     top = past_top_finishes(client, [2025], state)
     assert {pid for pid, yrs in top.items() if 2025 in yrs} == set(rbs[1:7]) | {qb}
+
+
+def test_games_started_only_for_seasons_that_report_starts(state):
+    from dynasty.playerstats import games_started
+    from dynasty.projections import SEASON_STATS_URL
+    from tests.conftest import FakeClient
+
+    client = FakeClient({
+        SEASON_STATS_URL.format(season=2024): [{"player_id": "a", "stats": {"gp": 8, "gs": 5}},
+                                               {"player_id": "b", "stats": {"gp": 2}}],
+        SEASON_STATS_URL.format(season=2025): [{"player_id": "a", "stats": {"gp": 6}}],  # no starts reported
+    })
+    assert games_started(client, [2024, 2025]) == {2024: {"a": 5, "b": 0}}

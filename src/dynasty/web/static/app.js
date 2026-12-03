@@ -59,8 +59,9 @@ const DEFS = {
   sell_high: "Sell high: he's valued as a top-36 player at his position, at least 12 spots better than he produces, and he's not young (past the first year of his position's peak).",
   outperforming: "Outperforming: top 24 at his position in points per game this season (6+ games), at least 6 spots better than his rest-of-season projection rank. Producing more than the projections expect from here; ask whether it lasts.",
   underperforming: "Underperforming: top 24 at his position by rest-of-season projection, at least 6 spots better than his points per game rank so far (6+ games). The projections expect more from him than he's shown; ask whether it comes.",
-  injury_risk: "Injury risk: missed 5 or more games in at least 2 of the last 3 seasons he was in the league, or 10 or more in one of them (not counting his rookie year, when backups often sit healthy). Sleeper has no injury log, so this counts games without stats.",
+  injury_risk: "Injury risk: missed 5 or more games in at least 2 of the last 3 seasons he was in the league, or 10 or more in one of them (not counting his rookie year, when backups often sit healthy). Sleeper has no injury log, so this counts games without stats. Backup QBs are left out.",
   rookie: "Rookie: in his first NFL season.",
+  backup_qb: "Backup QB: fewer than 8 starts in each of his last 2 seasons (for a rookie, second or lower on his team's depth chart). Backup QBs aren't flagged as injury risks, since most games they 'miss' are games they sat.",
   handcuff: "Handcuff: second running back on his NFL team's depth chart. He'd start if the starter got hurt.",
   colors: "Green is better, red is worse, compared with rostered players at the same position.",
 };
@@ -68,7 +69,7 @@ const DEFS = {
 const LABELS = {
   stud: ["stud", "stud"], starter: ["starter", "starter"], potential_stud: ["potential stud", "stud-soon"], previous_stud: ["previous stud", "stud-was"], dart: ["dart", ""], rising: ["rising", "good"], falling: ["falling", "bad"], aging: ["aging vet", "bad"],
   breakout: ["breakout", "good"], buy_low: ["buy low", "good"], sell_high: ["sell high", "bad"],
-  outperforming: ["outperforming", "warn"], underperforming: ["underperforming", "warn"], injury_risk: ["injury risk", "bad"], handcuff: ["handcuff", ""], rookie: ["rookie", ""],
+  outperforming: ["outperforming", "warn"], underperforming: ["underperforming", "warn"], injury_risk: ["injury risk", "bad"], handcuff: ["handcuff", ""], rookie: ["rookie", ""], backup_qb: ["backup QB", ""],
 };
 const tags = (labels) => (labels || []).map((k) => LABELS[k] ? `<span class="tag ${LABELS[k][1]}" tabindex="0" data-def="${k}">${LABELS[k][0]}</span>` : "").join("");
 const def = (key, label) => `<span class="def" tabindex="0" data-def="${key}">${label}</span>`;
