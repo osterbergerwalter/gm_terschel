@@ -55,3 +55,9 @@ def test_unscored_finished_week_stays_in_schedule(fake_client):
     fake_client.routes[f"{SLEEPER}/state/nfl"] = {**fake_client.routes[f"{SLEEPER}/state/nfl"], "week": 14}
     s = load_league_state(LEAGUE_ID, fake_client)
     assert set(s.schedule) == {13, 14}  # week 13 not scored yet, so it must still be simulated
+
+
+def test_player_physical_fields(state):
+    p = next(p for p in state.players.values() if p.name == "Tony Pollard")
+    assert (p.height, p.weight, p.years_exp) == (72, 209, 7)
+    assert p.birth_date == "1997-04-30"

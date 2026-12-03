@@ -5,10 +5,12 @@ description = "Dynasty fantasy football trade evaluator for Sleeper leagues"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "fastapi>=0.165.0",
     "httpx>=0.29.0",
     "numpy>=2.5.5",
     "rich>=15.0.0",
     "typer>=0.29.3",
+    "uvicorn>=0.55.0",
 ]
 
 [project.scripts]
