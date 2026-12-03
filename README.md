@@ -30,8 +30,11 @@ Then close the window and open a new one.
 **2. Start Abe** (every time):
 
 ```bash
-uvx --from git+https://github.com/osterbergerwalter/gm_terschel abe
+uvx --from https://github.com/osterbergerwalter/gm_terschel/archive/refs/heads/main.zip abe
 ```
+
+To get the newest version of Abe, add `--refresh` once:
+`uvx --refresh --from https://github.com/osterbergerwalter/gm_terschel/archive/refs/heads/main.zip abe`.
 
 Your browser opens. The first time, type your Sleeper username, pick your
 league and your team. Abe remembers them. **Switch league** in the header

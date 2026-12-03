@@ -14,10 +14,11 @@ and FantasyCalc and cached in `~/.abe/cache/`.
 2. Start Abe:
 
    ```bash
-   uvx --from git+https://github.com/osterbergerwalter/gm_terschel abe
+   uvx --from https://github.com/osterbergerwalter/gm_terschel/archive/refs/heads/main.zip abe
    ```
 
-   (From a clone of this repo, `uv run abe` does the same.)
+   This needs no git. Add `--refresh` after `uvx` to pick up a newer
+   version of Abe. (From a clone of this repo, `uv run abe` does the same.)
 3. The first time, type your Sleeper username, then pick your league and
    your team. Abe saves the choice in `~/.abe/settings.json` and opens
    straight to your league next time. **Switch league** in the header goes
