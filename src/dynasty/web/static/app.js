@@ -1,0 +1,299 @@
+"use strict";
+
+const S = {
+  mode: "winnow", meta: null, board: [], sortKey: null, sortDir: -1,
+  partner: null, give: [], get: [], labels: {}, myPicks: [], theirPicks: [],
+  charts: [], evalTimer: null, evalSeq: 0,
+};
+const $ = (sel) => document.querySelector(sel);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const num = (v, d = 1) => (v === null || v === undefined ? "—" : Number(v).toFixed(d));
+const int = (v) => (v === null || v === undefined ? "—" : Math.round(v).toLocaleString());
+const pct = (v, d = 1) => (v === null || v === undefined ? "—" : (v * 100).toFixed(d) + "%");
+
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(body.detail || `Request failed (${r.status})`);
+  return body;
+}
+
+// ---------- board ----------
+async function loadBoard() {
+  S.board = await api(`/api/board?mode=${S.mode}`);
+  for (const p of S.board) S.labels[p.id] = p.name;
+  renderBoard();
+}
+
+function filtered() {
+  const q = $("#q").value.trim().toLowerCase();
+  const pos = $("#f-pos").value, team = $("#f-team").value, age = parseFloat($("#f-age").value);
+  const dart = $("#f-dart").checked, hideMine = $("#f-mine").checked;
+  let rows = S.board.filter((p) =>
+    (!q || [p.name, p.pos, p.team_name, p.nfl_team].some((x) => String(x || "").toLowerCase().includes(q))) &&
+    (!pos || p.pos === pos) && (!team || String(p.team_id) === team) &&
+    (isNaN(age) || (p.age !== null && p.age <= age)) && (!dart || p.dart) && (!hideMine || !p.mine));
+  if (S.sortKey) {
+    const k = S.sortKey;
+    rows = [...rows].sort((a, b) => {
+      const x = a[k], y = b[k];
+      if (x === y) return 0;
+      if (x === null || x === undefined) return 1;
+      if (y === null || y === undefined) return -1;
+      return (x > y ? 1 : -1) * S.sortDir;
+    });
+  }
+  return rows;
+}
+
+function renderBoard() {
+  const inTrade = new Set([...S.give, ...S.get]);
+  $("#board tbody").innerHTML = filtered().map((p) => {
+    const t = p.trend_pct ? `<span class="${p.trend_pct > 0 ? "up" : "down"}">${p.trend_pct > 0 ? "▲" : "▼"}${Math.abs(p.trend_pct * 100).toFixed(0)}%</span>` : "";
+    const btn = inTrade.has(p.id) ? `<span class="muted">in trade</span>`
+      : p.mine ? `<button class="give" data-give="${p.id}">+ give</button>` : `<button data-get="${p.id}" data-team="${p.team_id}">+ get</button>`;
+    return `<tr class="${p.mine ? "mine" : ""}">
+      <td class="name" data-open="${p.id}">${esc(p.name)}${p.dart ? '<span class="tag">dart</span>' : ""}</td>
+      <td>${p.pos}</td><td>${esc(p.team_name)}</td><td class="num">${num(p.age, 0)}</td>
+      <td class="num">${num(p.ppg)}</td><td class="num">${num(p.ros_ppg)}</td><td class="num">${int(p.value)}</td>
+      <td class="num">${t}</td><td>${btn}</td></tr>`;
+  }).join("");
+  document.querySelectorAll("#board th").forEach((th) => th.classList.toggle("sorted", th.dataset.k === S.sortKey));
+}
+
+// ---------- drawer ----------
+async function openPlayer(pid) {
+  const d = $("#drawer"), body = $("#drawer-body");
+  d.hidden = false;
+  body.innerHTML = '<p class="muted">Loading…</p>';
+  let p;
+  try { p = await api(`/api/player/${pid}`); } catch (e) { body.innerHTML = `<p class="error">${esc(e.message)}</p>`; return; }
+  const s = p.season, c = p.career, ph = p.physical, inj = p.injury, sch = p.schedule;
+  const ht = ph.height ? `${Math.floor(ph.height / 12)}'${ph.height % 12}"` : "—";
+  const games = Object.entries(inj.games).sort((a, b) => b[0] - a[0]).map(([y, g]) => `<span>${y}</span><span>${g} of 17 games</span>`).join("");
+  const rank = (r) => (r ? ` <span class="muted">(${p.pos}${r})</span>` : "");
+  const action = p.mine ? `<button class="give" data-give="${p.id}">+ give</button>` : `<button data-get="${p.id}" data-team="${p.team_id}">+ get</button>`;
+  body.innerHTML = `
+    <h2>${esc(p.name)}</h2>
+    <div class="muted">${p.pos} · ${esc(p.nfl_team || "FA")} · ${esc(p.team_name)} · age ${num(c.age, 1)} · ${c.years_exp ?? "?"} yrs exp
+      ${c.draft_year ? `· drafted ${c.draft_year} R${c.draft_round}` : ""}</div>
+    <div style="margin-top:8px">${action}</div>
+    <h4>This season</h4>
+    <div class="kv">
+      <span>Points per game (your scoring)</span><span>${num(s.ppg)}${rank(s.ppg_rank)}</span>
+      <span>Rest-of-season projection</span><span>${s.ros_ppg === null ? "unavailable" : num(s.ros_ppg) + "/g"}${rank(s.ros_rank)}</span>
+      <span>Games played</span><span>${s.gp}</span>
+      <span>Snap share</span><span>${pct(s.snap_share, 0)}</span>
+      <span>Carries / targets per game</span><span>${num(s.carries_pg)} / ${num(s.targets_pg)}</span>
+      <span>Schedule rest of year (1 = hardest of 32)</span><span>${sch.sos_rank ?? "unavailable"}</span>
+      <span>Playoff weeks schedule</span><span>${sch.playoff_sos_rank ?? "unavailable"}</span>
+      ${sch.byes.length ? `<span>Bye still ahead</span><span>week ${sch.byes.join(", ")}</span>` : ""}
+    </div>
+    <div class="chart"><canvas id="ch-weekly"></canvas></div>
+    <h4>Career outlook</h4>
+    <div class="kv">
+      <span>Dynasty value</span><span>${int(c.value)} ${c.trend_pct ? `<span class="${c.trend_pct > 0 ? "up" : "down"}">${c.trend_pct > 0 ? "▲" : "▼"}${Math.abs(c.trend_pct * 100).toFixed(0)}% (30d)</span>` : ""}</span>
+      ${c.peak ? `<span>Typical ${p.pos} peak</span><span>ages ${c.peak[0]}–${c.peak[1]}</span>` : ""}
+    </div>
+    <div class="chart"><canvas id="ch-age"></canvas></div>
+    <h4>Physical profile</h4>
+    <div class="kv">
+      <span>Height</span><span>${ht} ${ph.height_pct !== null ? `<span class="muted">(${ph.height_pct.toFixed(0)}th pct ${p.pos})</span>` : ""}</span>
+      <span>Weight</span><span>${ph.weight ?? "—"} lb ${ph.weight_pct !== null ? `<span class="muted">(${ph.weight_pct.toFixed(0)}th pct ${p.pos})</span>` : ""}</span>
+      <span>Athletic testing</span><span class="muted">not available yet</span>
+    </div>
+    <h4>Injury history</h4>
+    <div class="kv">
+      <span>Current status</span><span>${inj.status ? esc(inj.status + (inj.body_part ? ` (${inj.body_part})` : "")) : "healthy"}</span>
+      ${games || '<span class="muted">No prior NFL seasons</span><span></span>'}
+    </div>`;
+  drawCharts(p);
+}
+
+function drawCharts(p) {
+  S.charts.forEach((ch) => ch.destroy());
+  S.charts = [];
+  if (!window.Chart) return;
+  const css = getComputedStyle(document.documentElement);
+  const color = (v) => css.getPropertyValue(v).trim();
+  Chart.defaults.color = color("--muted");
+  Chart.defaults.borderColor = color("--line");
+  const w = p.season.weekly;
+  S.charts.push(new Chart($("#ch-weekly"), {
+    data: {
+      labels: w.map((x) => "W" + x.week),
+      datasets: [
+        { type: "bar", label: "Actual", data: w.map((x) => x.actual), backgroundColor: color("--accent") },
+        { type: "line", label: "Projected", data: w.map((x) => x.proj), borderColor: color("--warn"), pointRadius: 2, tension: 0.2 },
+      ],
+    },
+    options: { maintainAspectRatio: false, plugins: { legend: { position: "bottom", labels: { boxWidth: 10 } } }, scales: { y: { beginAtZero: true } } },
+  }));
+  const peak = p.career.peak, age = p.career.age;
+  if (!peak || !age) return;
+  const ages = []; for (let a = 21; a <= 36; a++) ages.push(a);
+  const curve = ages.map((a) => (a < peak[0] ? 100 - (peak[0] - a) * 12 : a <= peak[1] ? 100 : Math.max(0, 100 - (a - peak[1]) * 15)));
+  const here = ages.map((a) => (a === Math.round(age) ? curve[ages.indexOf(a)] : null));
+  S.charts.push(new Chart($("#ch-age"), {
+    type: "line",
+    data: {
+      labels: ages,
+      datasets: [
+        { label: `Typical ${p.pos} production`, data: curve, borderColor: color("--muted"), pointRadius: 0, tension: 0.3 },
+        { label: p.name, data: here, borderColor: color("--accent"), backgroundColor: color("--accent"), pointRadius: 6, showLine: false },
+      ],
+    },
+    options: { maintainAspectRatio: false, plugins: { legend: { position: "bottom", labels: { boxWidth: 10 } } }, scales: { y: { display: false, min: 0, max: 110 } } },
+  }));
+}
+
+// ---------- trade ----------
+async function setPartner(id) {
+  S.partner = id ? Number(id) : null;
+  $("#partner").value = id || "";
+  const picks = S.partner ? await api(`/api/picks/${S.partner}`) : [];
+  if (S.partner !== (id ? Number(id) : null)) return;  // partner changed while loading
+  S.theirPicks = picks;
+  for (const pk of S.theirPicks) S.labels[pk.id] = pk.label;
+  fillPickSelect($("#add-their-pick"), S.theirPicks, "+ add their pick");
+  $("#add-their-pick").disabled = !S.partner;
+}
+
+function fillPickSelect(sel, picks, placeholder) {
+  sel.innerHTML = `<option value="">${placeholder}</option>` +
+    picks.map((p) => `<option value="${p.id}">${esc(p.label)} · ${int(p.value)}</option>`).join("");
+}
+
+async function addGet(pid, teamId) {
+  teamId = Number(teamId);
+  if (S.partner && S.partner !== teamId) {
+    const name = S.meta.teams.find((t) => t.id === teamId)?.name || "that team";
+    if (!confirm(`Switch your trade partner to ${name}? This clears what you get.`)) return;
+    S.get = [];
+  }
+  if (S.partner !== teamId) await setPartner(teamId);
+  if (!S.get.includes(pid)) S.get.push(pid);
+  tradeChanged();
+}
+
+function addGive(id) {
+  if (!S.give.includes(id)) S.give.push(id);
+  tradeChanged();
+}
+
+function renderSides() {
+  const chip = (id, side) => `<li><span>${esc(S.labels[id] || id)}</span><button data-remove="${side}:${id}" aria-label="Remove">✕</button></li>`;
+  $("#give").innerHTML = S.give.map((id) => chip(id, "give")).join("");
+  $("#get").innerHTML = S.get.map((id) => chip(id, "get")).join("");
+}
+
+function tradeChanged() {
+  renderSides();
+  renderBoard();
+  clearTimeout(S.evalTimer);
+  S.evalTimer = setTimeout(evaluate, 300);
+}
+
+async function evaluate() {
+  const box = $("#result");
+  if (!S.partner || (!S.give.length && !S.get.length)) {
+    S.evalSeq++;  // drop any response still in flight for the old trade
+    box.classList.remove("loading");
+    box.innerHTML = `<p class="muted">${S.partner ? "Add players or picks to evaluate a trade." : "Pick a team, or click + get on a player."}</p>`;
+    return;
+  }
+  const seq = ++S.evalSeq;
+  box.classList.add("loading");
+  try {
+    const r = await api("/api/evaluate", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ give: S.give, get: S.get, partner: S.partner, mode: S.mode }),
+    });
+    if (seq === S.evalSeq) renderResult(r);
+  } catch (e) {
+    if (seq === S.evalSeq) box.innerHTML = `<p class="error">${esc(e.message)}</p>`;
+  } finally {
+    if (seq === S.evalSeq) box.classList.remove("loading");
+  }
+}
+
+const VERDICT = { propose: "Good deal: propose it", counter: "Counter", lopsided: "Too lopsided for them", pass: "Pass" };
+
+function renderResult(r) {
+  const f = r.fairness, rec = r.recommendation, total = f.give + f.get || 1;
+  const partnerName = S.meta.teams.find((t) => t.id === S.partner)?.name || "Them";
+  const oddsRow = (label, k, fmt) => r.odds ? `<tr><td>${label}</td>
+      <td class="num">${fmt(r.odds.me.before[k])} → <b>${fmt(r.odds.me.after[k])}</b></td>
+      <td class="num">${fmt(r.odds.partner.before[k])} → ${fmt(r.odds.partner.after[k])}</td></tr>` : "";
+  $("#result").innerHTML = `
+    <div class="rec ${rec.verdict}"><b>${VERDICT[rec.verdict] || rec.verdict}</b>${esc(rec.reason)}</div>
+    <h4>Fairness (dynasty value)</h4>
+    <div class="fairbar"><div class="g" style="width:${(f.give / total) * 100}%"></div><div class="r" style="width:${(f.get / total) * 100}%"></div><div class="band"></div></div>
+    <p style="margin:4px 0">You give ${int(f.give)} · you get ${int(f.get)} → <b>${f.fair ? "fair" : "not fair"}</b> (${(f.diff * 100).toFixed(0)}%, fair within ±10%)</p>
+    ${r.callouts.length ? `<h4>Call-outs</h4><ul class="callouts">${r.callouts.map((c) => `<li>${esc(c.text)}</li>`).join("")}</ul>` : ""}
+    <h4>This season</h4>
+    ${r.odds ? `<table><tr><th></th><th class="num">You</th><th class="num">${esc(partnerName)}</th></tr>
+      ${oddsRow("Title odds", "title", (v) => pct(v))}
+      ${oddsRow("Playoff odds", "playoffs", (v) => pct(v, 0))}
+      ${oddsRow("Proj starter pts/wk", "proj_ppw", (v) => num(v))}</table>`
+      : `<p class="muted">Title odds unavailable (offseason, playoffs under way, or no projections).${r.ppg_delta !== null ? ` Starter points/game based on last season: ${r.ppg_delta >= 0 ? "+" : ""}${num(r.ppg_delta)}.` : ""}</p>`}
+    <p class="muted" style="margin-top:8px">Your roster's dynasty value: ${r.value_delta >= 0 ? "+" : ""}${int(r.value_delta)}</p>`;
+}
+
+// ---------- wiring ----------
+document.addEventListener("click", (e) => {
+  const t = e.target.closest("[data-open],[data-get],[data-give],[data-remove],[data-mode],th[data-k]");
+  if (!t) return;
+  if (t.dataset.open) openPlayer(t.dataset.open);
+  else if (t.dataset.get) addGet(t.dataset.get, t.dataset.team);
+  else if (t.dataset.give) addGive(t.dataset.give);
+  else if (t.dataset.remove) {
+    const [side, id] = t.dataset.remove.split(":");
+    S[side] = S[side].filter((x) => x !== id);
+    tradeChanged();
+  } else if (t.dataset.mode) {
+    S.mode = t.dataset.mode;
+    document.querySelectorAll(".mode button").forEach((b) => b.classList.toggle("on", b === t));
+    S.sortKey = null;
+    loadBoard().then(evaluate);
+  } else if (t.dataset.k) {
+    S.sortDir = S.sortKey === t.dataset.k ? -S.sortDir : (["name", "pos", "team_name"].includes(t.dataset.k) ? 1 : -1);
+    S.sortKey = t.dataset.k;
+    renderBoard();
+  }
+});
+["#q", "#f-pos", "#f-team", "#f-age", "#f-dart", "#f-mine"].forEach((s) => $(s).addEventListener("input", renderBoard));
+$("#drawer-close").addEventListener("click", () => { $("#drawer").hidden = true; });
+$("#partner").addEventListener("change", async (e) => {
+  S.get = [];
+  await setPartner(e.target.value);
+  tradeChanged();
+});
+$("#add-my-pick").addEventListener("change", (e) => { if (e.target.value) addGive(e.target.value); e.target.value = ""; });
+$("#add-their-pick").addEventListener("change", (e) => {
+  if (e.target.value && !S.get.includes(e.target.value)) S.get.push(e.target.value);
+  e.target.value = "";
+  tradeChanged();
+});
+$("#refresh").addEventListener("click", async () => {
+  const b = $("#refresh");
+  b.disabled = true; b.textContent = "Refreshing…";
+  try { await api("/api/refresh", { method: "POST" }); await init(); } catch (e) { alert(e.message); }
+  b.disabled = false; b.textContent = "Refresh";
+});
+
+async function init() {
+  S.meta = await api("/api/meta");
+  const mine = S.meta.teams.find((t) => t.id === S.meta.my_team);
+  $("#status").textContent = `${mine ? mine.name : ""} · ${S.meta.season} week ${S.meta.week}${S.meta.in_season ? "" : " · odds unavailable"}`;
+  const others = S.meta.teams.filter((t) => t.id !== S.meta.my_team);
+  $("#partner").innerHTML = '<option value="">— pick a team —</option>' + others.map((t) => `<option value="${t.id}">${esc(t.name)}</option>`).join("");
+  $("#f-team").innerHTML = '<option value="">All teams</option>' + S.meta.teams.map((t) => `<option value="${t.id}">${esc(t.name)}</option>`).join("");
+  S.myPicks = await api(`/api/picks/${S.meta.my_team}`);
+  for (const pk of S.myPicks) S.labels[pk.id] = pk.label;
+  fillPickSelect($("#add-my-pick"), S.myPicks, "+ add your pick");
+  if (S.partner) await setPartner(S.partner);
+  await loadBoard();
+  evaluate();
+}
+init().catch((e) => { $("#result").innerHTML = `<p class="error">${esc(e.message)}</p>`; });

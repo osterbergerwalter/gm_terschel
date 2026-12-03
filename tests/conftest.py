@@ -52,8 +52,11 @@ def state(fake_client):
 def proj_routes():
     from dynasty import projections as pj
 
-    routes = {pj.PROJ_URL.format(season=2026, week=w): load(f"proj_{w}.json") for w in range(12, 18)}
-    routes[pj.STATS_URL.format(season=2026, week=12)] = load("stats_12.json")
+    routes = {pj.PROJ_URL.format(season=2026, week=w): load(f"proj_{w}.json") for w in range(1, 18)}
+    for w in range(1, 13):
+        routes[pj.STATS_URL.format(season=2026, week=w)] = load(f"stats_{w}.json")
+    for s in (2023, 2024, 2025):
+        routes[pj.SEASON_STATS_URL.format(season=s)] = load(f"season_{s}.json")
     return routes
 
 
@@ -67,3 +70,19 @@ def values():
     from dynasty.values import FANTASYCALC_URL, load_values
 
     return load_values(FakeClient({FANTASYCALC_URL: load("fantasycalc.json")}))
+
+
+@pytest.fixture
+def ws_client():
+    from dynasty.values import FANTASYCALC_URL
+
+    routes = league_routes() | proj_routes()
+    routes[FANTASYCALC_URL] = load("fantasycalc.json")
+    return FakeClient(routes)
+
+
+@pytest.fixture
+def workspace(ws_client):
+    from dynasty.workspace import Workspace
+
+    return Workspace.load(LEAGUE_ID, 5, ws_client)

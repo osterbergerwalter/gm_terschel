@@ -18,6 +18,11 @@ class Player:
     team: str | None
     age: float | None
     injury: str | None
+    height: int | None = None
+    weight: int | None = None
+    years_exp: int | None = None
+    injury_part: str | None = None
+    birth_date: str | None = None
 
 
 @dataclass
@@ -66,6 +71,13 @@ def _require(data, keys, url):
     return data
 
 
+def _int(v) -> int | None:
+    try:
+        return int(str(v).strip()) if v not in (None, "") else None
+    except ValueError:
+        return None
+
+
 def _player(pid: str, raw: dict) -> Player:
     name = raw.get("full_name") or f"{raw.get('first_name', '')} {raw.get('last_name', '')}".strip()
     age = raw.get("age")
@@ -76,6 +88,11 @@ def _player(pid: str, raw: dict) -> Player:
         team=raw.get("team"),
         age=float(age) if age is not None else None,
         injury=raw.get("injury_status"),
+        height=_int(raw.get("height")),
+        weight=_int(raw.get("weight")),
+        years_exp=_int(raw.get("years_exp")),
+        injury_part=raw.get("injury_body_part"),
+        birth_date=raw.get("birth_date"),
     )
 
 

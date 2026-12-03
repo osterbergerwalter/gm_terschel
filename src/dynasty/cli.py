@@ -174,3 +174,34 @@ def main():  # pragma: no cover
     except DataError as e:
         console.print(f"[red]Data problem: {e}[/red]")
         raise SystemExit(1)
+
+
+@app.command()
+def web(league: str = typer.Option(..., envvar=LEAGUE_ENV, help=f"Sleeper league id (or set {LEAGUE_ENV})"),
+        team: str = typer.Option(..., envvar=TEAM_ENV, help=f"Your team (or set {TEAM_ENV})"),
+        port: int = typer.Option(8765, help="Local port"),
+        open_browser: bool = typer.Option(True, "--open/--no-open", help="Open the browser"),
+        refresh: bool = typer.Option(False, help="Ignore cached data")):
+    """Open the trade workspace in your browser (runs on this computer only)."""
+    import webbrowser
+
+    import uvicorn
+
+    from dynasty.web.app import create_app
+    from dynasty.workspace import Workspace
+
+    client = make_client(refresh)
+    state = load_league_state(league, client)
+    try:
+        my_team = find_team(team, state)
+    except ValueError as e:
+        console.print(f"[red]{e}[/red]")
+        raise typer.Exit(1)
+    console.print("Loading league data (first run takes ~20 s while it downloads)…")
+    ws = Workspace.load(league, my_team, client)
+    app_ = create_app(ws, reload=lambda: Workspace.load(league, my_team, make_client(True)))
+    url = f"http://127.0.0.1:{port}/"
+    console.print(f"Trade workspace running at {url}  (Ctrl+C to stop)")
+    if open_browser:
+        webbrowser.open(url)
+    uvicorn.run(app_, host="127.0.0.1", port=port, log_level="warning")

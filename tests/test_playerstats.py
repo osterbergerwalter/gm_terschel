@@ -1,0 +1,83 @@
+import pytest
+
+from dynasty.playerstats import position_ranks, season_stats
+from dynasty.scoring import score
+from tests.conftest import load
+
+
+def _id(state, name):
+    return next(p.id for p in state.players.values() if p.name == name)
+
+
+def test_pollard_week12(state, full_client):
+    pid = _id(state, "Tony Pollard")
+    st = season_stats(state, full_client, [12])[pid]
+    row = next(r for r in load("stats_12.json") if r["player_id"] == pid)
+    assert st.gp == 1
+    assert st.snap_share == pytest.approx(67 / 70)
+    assert st.carries_pg == 20 and st.targets_pg == 5
+    assert st.ppg == pytest.approx(score(row["stats"], state.scoring))
+    assert st.weekly[0][0] == 12 and st.weekly[0][2] is not None
+
+
+def test_full_season_gp(state, full_client):
+    st = season_stats(state, full_client, list(range(1, 13)))
+    assert 10 <= max(s.gp for s in st.values()) <= 12
+
+
+def test_player_without_games(state, full_client):
+    st = season_stats(state, full_client, [12])
+    no_games = [s for s in st.values() if s.gp == 0]
+    assert no_games, "fixture should include someone who didn't play week 12"
+    s = no_games[0]
+    assert s.ppg is None and s.snap_share is None and s.carries_pg is None
+
+
+def test_position_ranks(state):
+    rbs = [p.id for p in state.players.values() if p.pos == "RB"][:3]
+    qb = next(p.id for p in state.players.values() if p.pos == "QB")
+    ranks = position_ranks({rbs[0]: 5.0, rbs[1]: 9.0, rbs[2]: None, qb: 1.0}, state)
+    assert ranks[rbs[1]] == 1 and ranks[rbs[0]] == 2
+    assert rbs[2] not in ranks
+    assert ranks[qb] == 1
+
+
+from dynasty.league import Player  # noqa: E402
+from dynasty.playerstats import games_played, is_dart_throw, physical_percentiles  # noqa: E402
+
+
+def test_percentiles_bounds():
+    raw = load("players_min.json")
+    pct = physical_percentiles(raw)
+    vals = [v for hw in pct.values() for v in hw if v is not None]
+    assert vals and all(0 <= v <= 100 for v in vals)
+    rbs = {pid: int(r["height"]) for pid, r in raw.items() if r.get("position") == "RB" and r.get("height")}
+    tallest = max(rbs, key=rbs.get)
+    assert pct[tallest][0] >= 90
+
+
+def test_missing_height_is_none_and_not_dart(state):
+    raw = {"a": {"position": "RB", "height": "", "weight": "", "active": True},
+           "b": {"position": "RB", "height": "70", "weight": "200", "active": True}}
+    pct = physical_percentiles(raw)
+    assert pct["a"] == (None, None)
+    state.players["a"] = Player("a", "No Size", "RB", "TEN", 22.0, None)
+    assert not is_dart_throw("a", state, {"a": 100.0, "b": 9000.0}, pct)
+
+
+def test_games_played_history(state, full_client):
+    pid = next(p.id for p in state.players.values() if p.name == "Tony Pollard")
+    gp = games_played(full_client, [2023, 2024, 2025])
+    assert gp[pid][2025] == 17
+
+
+def test_dart_throw_rules(state):
+    state.players["y"] = Player("y", "Young Big", "WR", "TEN", 23.0, None)
+    state.players["o"] = Player("o", "Old Big", "WR", "TEN", 26.0, None)
+    values = {"y": 500.0, "o": 500.0, "s1": 6000.0, "s2": 7000.0}
+    for pid in ("s1", "s2"):
+        state.players[pid] = Player(pid, pid, "WR", "TEN", 25.0, None)
+    pct = {"y": (40.0, 75.0), "o": (80.0, 80.0), "s1": (50.0, 50.0), "s2": (50.0, 50.0)}
+    assert is_dart_throw("y", state, values, pct)
+    assert not is_dart_throw("o", state, values, pct)
+    assert not is_dart_throw("s2", state, values, pct)

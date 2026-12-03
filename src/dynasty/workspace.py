@@ -1,0 +1,275 @@
+"""Everything the web workspace needs, loaded once and queried per click."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from statistics import mean
+
+from dynasty.client import Client
+from dynasty.insights import CalloutContext, callouts, fairness, recommend
+from dynasty.league import SLEEPER, LeagueState, Pick, load_league_state
+from dynasty.lineup import optimal_lineup
+from dynasty.playerstats import games_played, is_dart_throw, physical_percentiles, position_ranks, season_stats
+from dynasty.projections import (PAST_MAX_AGE, PROJ_URL, STATS_URL, NoProjections, _rows, fit_residual_sd,
+                                 last_season_ppg, weekly_projections)
+from dynasty.schedule import bye_weeks, nfl_schedule, points_allowed, sos_rank
+from dynasty.simulate import in_season, remaining_weeks, simulate
+from dynasty.trade import Trade, apply_trade
+from dynasty.values import load_market, load_values, pick_name, pick_value, roster_value
+
+SIMS = 3_000
+SEASON_GAMES = 17
+HISTORY_SEASONS = 3
+WEAK_RANK = 9  # of 12: bottom third
+AGE_CURVES = {"QB": (26, 33), "RB": (23, 26), "WR": (24, 28), "TE": (25, 29), "K": (25, 38)}
+
+
+def pick_id(p: Pick) -> str:
+    return f"{p.season}-{p.round}-{p.original_roster_id}"
+
+
+def _parse_pick(asset: str) -> Pick | None:
+    parts = asset.split("-")
+    if len(parts) == 3 and all(x.isdigit() for x in parts):
+        return Pick(int(parts[0]), int(parts[1]), int(parts[2]))
+    return None
+
+
+def starter_points(state: LeagueState, rid: int, pts: dict[str, float]) -> tuple[float, list[str]]:
+    team = state.teams[rid]
+    cands = [(p, state.players[p].pos, pts.get(p, 0.0)) for p in team.players
+             if p in state.players and p not in team.taxi]
+    starters = [p for p in optimal_lineup(cands, state.slots) if p]
+    return sum(pts.get(p, 0.0) for p in starters), starters
+
+
+@dataclass
+class Workspace:
+    state: LeagueState
+    my_team: int
+    values: dict[str, float]
+    market: dict[str, dict]
+    pct: dict[str, tuple[float | None, float | None]]
+    stats: dict
+    history: dict[str, dict[int, int]]
+    proj: dict[int, dict[str, float]] | None = None
+    sd: dict[str, float] | None = None
+    base_odds: dict | None = None
+    ros_ppg: dict[str, float | None] = field(default_factory=dict)
+    last_ppg: dict[str, float] = field(default_factory=dict)
+    schedule: dict = field(default_factory=dict)
+    byes: dict = field(default_factory=dict)
+    allowed: dict = field(default_factory=dict)
+
+    # ---------- loading ----------
+    @classmethod
+    def load(cls, league_id: str, my_team: int, client: Client) -> "Workspace":
+        state = load_league_state(league_id, client)
+        raw = client.get_json(f"{SLEEPER}/players/nfl", max_age_s=86400)
+        scored = list(range(1, state.last_scored_week + 1))
+        ws = cls(
+            state=state, my_team=my_team,
+            values=load_values(client), market=load_market(client),
+            pct=physical_percentiles(raw),
+            stats=season_stats(state, client, scored),
+            history=games_played(client, list(range(state.season - HISTORY_SEASONS, state.season))),
+        )
+        stat_rows = {w: _rows(client, STATS_URL.format(season=state.season, week=w), PAST_MAX_AGE) for w in scored}
+        ws.allowed = points_allowed(stat_rows, state)
+        if in_season(state):
+            weeks = remaining_weeks(state)
+            try:
+                ws.proj = weekly_projections(state, weeks, client)
+            except NoProjections:
+                ws.proj = None
+            if ws.proj:
+                proj_rows = {w: _rows(client, PROJ_URL.format(season=state.season, week=w)) for w in weeks}
+                ws.schedule = nfl_schedule(stat_rows | proj_rows)
+                ws.byes = bye_weeks(ws.schedule)
+                ws.sd = fit_residual_sd(state, scored, client)
+                ws.base_odds = simulate(state, ws.proj, ws.sd, n=SIMS)
+                for pid in {p for t in state.teams.values() for p in t.players}:
+                    games = [ws.proj[w][pid] for w in weeks if ws.proj[w].get(pid, 0) > 0]
+                    ws.ros_ppg[pid] = mean(games) if games else None
+        if ws.proj is None:
+            ws.last_ppg = last_season_ppg(state, client)
+        return ws
+
+    # ---------- helpers ----------
+    def _ros(self, pid: str) -> float | None:
+        return self.ros_ppg.get(pid) if self.proj else None
+
+    def _trend_pct(self, pid: str) -> float:
+        v = self.values.get(pid)
+        return self.market.get(pid, {}).get("trend30", 0.0) / v if v else 0.0
+
+    def _owner(self, pid: str) -> int | None:
+        return next((rid for rid, t in self.state.teams.items() if pid in t.players), None)
+
+    def _rank_pts(self) -> dict[str, float]:
+        """Per-player points used for lineups: ROS projection in season, last season's ppg otherwise."""
+        if self.proj:
+            return {k: v for k, v in self.ros_ppg.items() if v is not None}
+        return self.last_ppg
+
+    def _remaining(self) -> list[int]:
+        return remaining_weeks(self.state) if self.proj else []
+
+    # ---------- queries ----------
+    def board(self, mode: str = "winnow") -> list[dict]:
+        rows = []
+        for rid, team in self.state.teams.items():
+            for pid in team.players:
+                p = self.state.players.get(pid)
+                if p is None:
+                    continue
+                st = self.stats.get(pid)
+                rows.append({
+                    "id": pid, "name": p.name, "pos": p.pos, "nfl_team": p.team,
+                    "team_id": rid, "team_name": team.name, "mine": rid == self.my_team,
+                    "age": p.age, "ppg": st.ppg if st else None, "ros_ppg": self._ros(pid),
+                    "value": self.values.get(pid, 0.0), "trend_pct": self._trend_pct(pid),
+                    "dart": is_dart_throw(pid, self.state, self.values, self.pct),
+                })
+        if mode == "longterm":
+            rows.sort(key=lambda r: -r["value"])
+        else:
+            key = "ros_ppg" if self.proj else "ppg"
+            rows.sort(key=lambda r: -(r[key] if r[key] is not None else self.last_ppg.get(r["id"], -1)))
+        return rows
+
+    def profile(self, pid: str) -> dict:
+        if pid not in self.state.players:
+            raise KeyError(pid)
+        p = self.state.players[pid]
+        st = self.stats[pid]
+        rid = self._owner(pid)
+        ppg_rank = position_ranks({k: s.ppg for k, s in self.stats.items()}, self.state).get(pid)
+        ros_rank = position_ranks({k: self._ros(k) for k in self.stats}, self.state).get(pid) if self.proj else None
+        rem = self._remaining()
+        playoff = [w for w in rem if w >= self.state.playoff_start]
+        h, w = self.pct.get(pid, (None, None))
+        m = self.market.get(pid, {})
+        return {
+            "id": pid, "name": p.name, "pos": p.pos, "nfl_team": p.team,
+            "team_id": rid, "team_name": self.state.teams[rid].name if rid else None, "mine": rid == self.my_team,
+            "season": {"gp": st.gp, "ppg": st.ppg, "ppg_rank": ppg_rank, "ros_ppg": self._ros(pid), "ros_rank": ros_rank,
+                       "snap_share": st.snap_share, "carries_pg": st.carries_pg, "targets_pg": st.targets_pg,
+                       "weekly": [{"week": wk, "actual": a, "proj": pr} for wk, a, pr in st.weekly]},
+            "career": {"age": p.age, "years_exp": p.years_exp, "draft_year": m.get("draft_year"),
+                       "draft_round": m.get("draft_round"), "value": self.values.get(pid, 0.0),
+                       "trend_pct": self._trend_pct(pid), "peak": AGE_CURVES.get(p.pos)},
+            "physical": {"height": p.height, "weight": p.weight, "height_pct": h, "weight_pct": w},
+            "injury": {"status": p.injury, "body_part": p.injury_part, "games": self.history.get(pid, {})},
+            "schedule": {
+                "sos_rank": sos_rank(p.team, p.pos, rem, self.schedule, self.allowed) if rem and p.team else None,
+                "playoff_sos_rank": sos_rank(p.team, p.pos, playoff, self.schedule, self.allowed) if playoff and p.team else None,
+                "byes": [b for b in self.byes.get(p.team, []) if b in rem],
+            },
+        }
+
+    def picks(self, roster_id: int) -> list[dict]:
+        return [{"id": pick_id(pk), "label": pick_name(pk) + ("" if pk.original_roster_id == roster_id
+                                                             else f" (from {self.state.teams[pk.original_roster_id].name})"),
+                 "value": pick_value(pk, self.values, self.state)[0]}
+                for pk in self.state.picks[roster_id]]
+
+    def _asset(self, asset: str, owner: int):
+        pk = _parse_pick(asset)
+        if pk is not None:
+            if pk not in self.state.picks.get(owner, []):
+                raise ValueError(f"{self.state.teams[owner].name} doesn't own the {pick_name(pk)} pick")
+            return pk
+        if asset not in self.state.teams[owner].players:
+            raise ValueError("Everything you get must come from one other team, and everything you give from yours.")
+        return asset
+
+    def _asset_value(self, a) -> float:
+        return pick_value(a, self.values, self.state)[0] if isinstance(a, Pick) else self.values.get(a, 0.0)
+
+    def _label(self, a) -> str:
+        return pick_name(a) if isinstance(a, Pick) else self.state.players[a].name
+
+    def _weak_positions(self, rid: int) -> list[str]:
+        pts = self._rank_pts()
+        by_pos: dict[str, dict[int, float]] = {}
+        for team_id in self.state.teams:
+            _, starters = starter_points(self.state, team_id, pts)
+            for pos in ("QB", "RB", "WR", "TE"):
+                by_pos.setdefault(pos, {})[team_id] = sum(pts.get(s, 0) for s in starters if self.state.players[s].pos == pos)
+        weak = []
+        for pos, totals in by_pos.items():
+            order = sorted(totals, key=lambda t: -totals[t])
+            if order.index(rid) + 1 >= WEAK_RANK:
+                weak.append(pos)
+        return weak
+
+    def evaluate(self, give: list[str], get: list[str], partner: int, mode: str = "winnow") -> dict:
+        if partner == self.my_team or partner not in self.state.teams:
+            raise ValueError("Pick one other team to trade with.")
+        g = [self._asset(a, self.my_team) for a in give]
+        r = [self._asset(a, partner) for a in get]
+        after = apply_trade(self.state, Trade(self.my_team, partner, g, r))
+
+        give_v, get_v = sum(map(self._asset_value, g)), sum(map(self._asset_value, r))
+        fair = fairness(give_v, get_v)
+        value_delta = roster_value(self.my_team, after, self.values) - roster_value(self.my_team, self.state, self.values)
+
+        odds = None
+        title_delta = ppg_delta = None
+        if self.proj:
+            after_odds = simulate(after, self.proj, self.sd, n=SIMS)
+            odds = {
+                side: {"before": vars(self.base_odds[rid]), "after": vars(after_odds[rid])}
+                for side, rid in (("me", self.my_team), ("partner", partner))
+            }
+            title_delta = after_odds[self.my_team].title - self.base_odds[self.my_team].title
+        else:
+            ppg_delta = (starter_points(after, self.my_team, self.last_ppg)[0]
+                         - starter_points(self.state, self.my_team, self.last_ppg)[0])
+
+        ages_in = [self.state.players[a].age for a in r if isinstance(a, str) and self.state.players[a].age]
+        ages_out = [self.state.players[a].age for a in g if isinstance(a, str) and self.state.players[a].age]
+        age_delta = mean(ages_in) - mean(ages_out) if ages_in and ages_out else None
+
+        if fair.diff < 0:  # I'm overpaying: fixes come from their side
+            pool = [(self._label(a), self._asset_value(a)) for a in self.state.teams[partner].players
+                    if a not in r and a in self.state.players] + \
+                   [(pick_name(pk), self._asset_value(pk)) for pk in self.state.picks[partner] if pk not in r]
+        else:
+            pool = [(self._label(a), self._asset_value(a)) for a in self.state.teams[self.my_team].players
+                    if a not in g and a in self.state.players] + \
+                   [(pick_name(pk), self._asset_value(pk)) for pk in self.state.picks[self.my_team] if pk not in g]
+        rec = recommend(fair, mode, title_delta, value_delta, age_delta, pool, ppg_delta=ppg_delta)
+
+        pts = self._rank_pts()
+        _, starters_after = starter_points(after, self.my_team, pts)
+        players_in = [a for a in r if isinstance(a, str)]
+        players_out = [a for a in g if isinstance(a, str)]
+        involved = players_in + players_out + starters_after
+        rem = self._remaining()
+        ctx = CalloutContext(
+            incoming=players_in, outgoing=players_out, my_starters_after=starters_after,
+            my_starter_byes={s: self.byes.get(self.state.players[s].team, []) for s in starters_after},
+            player_team={p: self.state.players[p].team for p in involved},
+            player_pos={p: self.state.players[p].pos for p in involved},
+            player_name={p: self.state.players[p].name for p in involved},
+            sos={p: sos_rank(self.state.players[p].team, self.state.players[p].pos, rem, self.schedule, self.allowed)
+                 if rem else None for p in players_in},
+            byes=self.byes, remaining_weeks=rem,
+            games_missed={p: {s: max(0, SEASON_GAMES - gp) for s, gp in self.history.get(p, {}).items()}
+                          for p in players_in + players_out},
+            injury={p: self.state.players[p].injury for p in players_in + players_out},
+            value=self.values, trend={p: self._trend_pct(p) for p in players_in + players_out},
+            partner_weak_positions=self._weak_positions(partner),
+        )
+        return {
+            "give": [{"id": a if isinstance(a, str) else pick_id(a), "label": self._label(a), "value": self._asset_value(a)} for a in g],
+            "get": [{"id": a if isinstance(a, str) else pick_id(a), "label": self._label(a), "value": self._asset_value(a)} for a in r],
+            "fairness": vars(fair),
+            "recommendation": vars(rec),
+            "callouts": [vars(c) for c in callouts(ctx)],
+            "odds": odds,
+            "value_delta": value_delta,
+            "ppg_delta": ppg_delta,
+        }
