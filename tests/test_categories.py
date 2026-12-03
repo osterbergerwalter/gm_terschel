@@ -3,7 +3,7 @@ from dynasty.categories import player_labels
 
 def labels(**kw):
     base = dict(pos="WR", age=25.0, depth=1, trend_pct=0.0, weekly=[], prod_rank=None,
-                value_rank=None, games=None, years_exp=3, season=2026)
+                value_rank=None, games=None, years_exp=3, season=2026, past_top=None)
     return player_labels(**(base | kw))
 
 
@@ -53,6 +53,14 @@ def test_injury_risk_counts_seasons_in_the_nfl():
     assert "injury_risk" not in labels(games={2023: 10, 2024: 17, 2025: 13})
     # 2023 was before he entered the league
     assert "injury_risk" not in labels(games={2023: 0, 2024: 9, 2025: 17}, years_exp=2)
+    # one season with 10+ missed games is enough...
+    assert "injury_risk" in labels(pos="RB", games={2023: 16, 2024: 4, 2025: 17}, years_exp=9)
+    assert "injury_risk" not in labels(pos="RB", games={2023: 16, 2024: 8, 2025: 17}, years_exp=9)
+    # ...unless it was his rookie year (often a healthy backup who didn't play)
+    assert "injury_risk" not in labels(games={2025: 3}, years_exp=1)
+    assert "injury_risk" in labels(games={2024: 17, 2025: 3}, years_exp=2)
+    # only QB/RB/WR/TE: kickers miss games by being cut
+    assert "injury_risk" not in labels(pos="K", games={2023: 17, 2024: 0, 2025: 0}, years_exp=9)
 
 
 def test_handcuff_is_a_backup_rb():
@@ -67,3 +75,30 @@ def test_stud_is_top_six_by_value_and_production():
     assert "stud" not in labels(prod_rank=1, value_rank=7)
     assert "stud" not in labels(prod_rank=None, value_rank=1)
     assert "stud" not in labels(pos="DB", prod_rank=1, value_rank=1)
+
+
+def test_potential_stud_is_young_valued_elite_not_producing_yet():
+    assert "potential_stud" in labels(pos="RB", age=23.5, value_rank=5, prod_rank=17)
+    assert "potential_stud" in labels(pos="RB", age=22.0, value_rank=12, prod_rank=None)
+    assert "potential_stud" not in labels(pos="RB", age=24.0, value_rank=5, prod_rank=17)  # past first peak year
+    assert "potential_stud" not in labels(pos="RB", age=22.0, value_rank=13, prod_rank=40)
+    assert "potential_stud" not in labels(pos="RB", age=22.0, value_rank=3, prod_rank=4)  # already a stud
+    # a young player is never "sell high" at the same time
+    assert "sell_high" not in labels(pos="RB", age=23.5, value_rank=5, prod_rank=17)
+    assert "sell_high" in labels(pos="RB", age=24.0, value_rank=5, prod_rank=17)
+
+
+def test_previous_stud_needs_a_past_top_finish_and_not_a_stud_now():
+    assert "previous_stud" in labels(past_top=[2024])
+    assert "previous_stud" not in labels(past_top=[])
+    assert "previous_stud" not in labels(past_top=[2024], prod_rank=2, value_rank=3)
+
+
+def test_starter_is_top_n_by_value_and_production_below_stud():
+    assert "starter" in labels(prod_rank=12, value_rank=7)
+    assert "starter" not in labels(prod_rank=13, value_rank=7)
+    assert "starter" not in labels(prod_rank=5, value_rank=13)
+    assert "starter" not in labels(prod_rank=3, value_rank=3)  # a stud instead
+    assert "starter" in labels(prod_rank=10, value_rank=10, teams=10)
+    assert "starter" not in labels(prod_rank=11, value_rank=10, teams=10)
+    assert "starter" not in labels(pos="K", prod_rank=2, value_rank=2)

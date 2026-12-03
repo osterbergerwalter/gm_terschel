@@ -56,6 +56,14 @@ Options: `--port 9000`, `--no-open` (don't open a browser tab), `--refresh`.
   board to one of them. Hover or tap a label for its rule.
   - **Stud**: top 6 at his position by both dynasty value and production
     (rest-of-season projection, or points per game out of season).
+  - **Starter**: top N at his position by both value and production, where N
+    is your league's number of teams, but not a stud. A player most teams
+    would start.
+  - **Potential stud**: valued in the top 12 at his position, not producing
+    like a top 6 yet, and young (not past the first year of his position's
+    peak).
+  - **Previous stud**: finished top 6 at his position in points per game
+    (8+ games) in one of the last 3 seasons, but isn't a stud now.
   - **Dart throw**: young (24 or under), cheap (bottom half of value at the
     position) players with a bigger frame (height or weight at the 60th
     percentile or above for the position).
@@ -65,10 +73,12 @@ Options: `--port 9000`, `--no-open` (don't open a browser tab), `--refresh`.
     earlier average (6+ games), and not already a top-12 value.
   - **Buy low**: produces like a top-36 player at least 12 spots better than
     his value rank. **Sell high**: valued in the top 36, at least 12 spots
-    better than he produces, and not a young prospect. Production is the
+    better than he produces, and not young (as for potential stud). Production is the
     rest-of-season projection (points per game out of season).
   - **Aging vet**: past his position's usual peak (QB 33, RB 26, WR 28, TE 29).
-  - **Injury risk**: missed 5+ games in at least 2 of his last 3 seasons.
+  - **Injury risk**: missed 5+ games in at least 2 of his last 3 seasons, or
+    10+ in one of them other than his rookie year (rookie backups often sit
+    healthy). QB/RB/WR/TE only.
   - **Handcuff**: second RB on his NFL team's depth chart.
 - **Hide mine** hides your own players.
 - **PO/g** is the projected points per game in your fantasy playoff weeks
