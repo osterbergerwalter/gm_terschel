@@ -17,7 +17,8 @@ select, input[type=search], input[type=number] { background: var(--panel); borde
 .muted { color: var(--muted); }
 
 .top { display: flex; align-items: center; gap: 16px; padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
-.top h1 { font-size: 17px; margin: 0; white-space: nowrap; }
+.top h1 { font-size: 17px; margin: 0; white-space: nowrap; display: flex; align-items: center; gap: 6px; }
+.top h1 .logo { width: 32px; height: 32px; margin: -4px 0; fill: var(--accent); flex: none; }
 .top { flex-wrap: wrap; }
 .top h1 .sub { font-weight: 400; color: var(--muted); }
 .top h1 .tagline { font-size: 11px; font-weight: 400; font-style: italic; color: var(--muted); margin-left: 4px; }
