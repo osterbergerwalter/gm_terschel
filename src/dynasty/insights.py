@@ -66,3 +66,78 @@ def recommend(fair: Fairness, mode: str, title_delta: float | None, value_delta:
     if title_delta >= WINNOW_GOOD:
         return Recommendation("propose", f"Fair on value ({fair.diff:+.0%}) and adds {title_delta * 100:+.1f} pts of title odds.")
     return Recommendation("pass", f"Fair, but it changes your title odds by only {title_delta * 100:+.1f} pts.")
+
+
+TOUGH_SOS_RANK = 11        # hardest third of 32 defenses
+INJURY_GAMES = 4
+MARKET_MOVE = 0.05
+
+
+@dataclass(frozen=True)
+class Callout:
+    kind: str   # schedule | byes | overlap | injury | market | needs
+    text: str
+
+
+@dataclass
+class CalloutContext:
+    incoming: list[str]
+    outgoing: list[str]
+    my_starters_after: list[str]
+    my_starter_byes: dict[str, list[int]]
+    player_team: dict[str, str]
+    player_pos: dict[str, str]
+    player_name: dict[str, str]
+    sos: dict[str, int | None]
+    byes: dict[str, list[int]]
+    remaining_weeks: list[int]
+    games_missed: dict[str, dict[int, int]]
+    injury: dict[str, str | None]
+    value: dict[str, float]
+    trend: dict[str, float]
+    partner_weak_positions: list[str]
+
+
+def callouts(c: CalloutContext) -> list[Callout]:
+    out: list[Callout] = []
+    name = lambda pid: c.player_name.get(pid, pid)  # noqa: E731
+    remaining = set(c.remaining_weeks)
+
+    for pid in c.incoming:
+        rank = c.sos.get(pid)
+        if rank is not None and rank <= TOUGH_SOS_RANK:
+            out.append(Callout("schedule", f"Tough schedule: {name(pid)}'s remaining opponents rank {rank} of 32 "
+                                           f"against {c.player_pos.get(pid, '')}s (1 = hardest)."))
+        their_byes = set(c.byes.get(c.player_team.get(pid, ""), [])) & remaining
+        clash = sorted({w for s, ws in c.my_starter_byes.items() if s != pid for w in ws} & their_byes)
+        if clash:
+            out.append(Callout("byes", f"Overlapping bye: {name(pid)} is off in week {', '.join(map(str, clash))}, "
+                                       "same as one of your starters."))
+        if pid not in c.my_starters_after:
+            out.append(Callout("overlap", f"Roster overlap: {name(pid)} wouldn't crack your starting lineup by projection."))
+        t = c.trend.get(pid, 0.0)
+        if t <= -MARKET_MOVE:
+            out.append(Callout("market", f"Market: {name(pid)}'s value is down {abs(t):.0%} in 30 days, so you're buying low."))
+        elif t >= MARKET_MOVE:
+            out.append(Callout("market", f"Market: {name(pid)}'s value is up {t:.0%} in 30 days, so you're buying high."))
+
+    for pid in c.outgoing:
+        t = c.trend.get(pid, 0.0)
+        if t >= MARKET_MOVE:
+            out.append(Callout("market", f"Market: {name(pid)}'s value is up {t:.0%} in 30 days, so you're selling high."))
+        elif t <= -MARKET_MOVE:
+            out.append(Callout("market", f"Market: {name(pid)}'s value is down {abs(t):.0%} in 30 days, so you're selling low."))
+
+    for pid in c.incoming + c.outgoing:
+        missed = {s: m for s, m in c.games_missed.get(pid, {}).items() if m >= INJURY_GAMES}
+        status = c.injury.get(pid)
+        if missed or status:
+            parts = [f"missed {m} games in {s}" for s, m in sorted(missed.items(), reverse=True)]
+            if status:
+                parts.insert(0, f"currently {status}")
+            out.append(Callout("injury", f"Injury history: {name(pid)} {'; '.join(parts)}."))
+
+    if c.partner_weak_positions:
+        out.append(Callout("needs", f"Their needs: they're thin at {', '.join(c.partner_weak_positions)} — "
+                                    "a player there may matter more to them than a pick."))
+    return out

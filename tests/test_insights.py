@@ -46,3 +46,57 @@ def test_longterm_mode_uses_value_and_age():
 def test_winnow_offseason_falls_back():
     r = recommend(fairness(5000, 5100), "winnow", None, 100, 0, [], ppg_delta=2.0)
     assert r.verdict == "propose" and "last season" in r.reason
+
+
+from dynasty.insights import CalloutContext, callouts  # noqa: E402
+
+
+def ctx(**kw):
+    base = dict(
+        incoming=["in1"], outgoing=["out1"], my_starters_after=["in1", "s2"],
+        my_starter_byes={"s2": [16]}, player_team={"in1": "CIN", "out1": "NO", "s2": "DET"},
+        player_pos={"in1": "RB", "out1": "RB", "s2": "WR"}, player_name={"in1": "Inco", "out1": "Outgo", "s2": "Star"},
+        sos={"in1": 20}, byes={"CIN": [10]}, remaining_weeks=[13, 14, 15, 16, 17],
+        games_missed={}, injury={}, value={"in1": 5000.0, "out1": 4000.0}, trend={"in1": 0.0, "out1": 0.0},
+        partner_weak_positions=[],
+    )
+    base.update(kw)
+    return CalloutContext(**base)
+
+
+def kinds(c):
+    return {x.kind for x in callouts(c)}
+
+
+def test_quiet_trade_has_no_callouts():
+    assert kinds(ctx()) == set()
+
+
+def test_schedule():
+    assert "schedule" in kinds(ctx(sos={"in1": 4}))
+    assert "schedule" not in kinds(ctx(sos={"in1": 20}))
+
+
+def test_byes_only_when_ahead():
+    assert "byes" in kinds(ctx(byes={"CIN": [16]}))
+    assert "byes" not in kinds(ctx(byes={"CIN": [9]}, my_starter_byes={"s2": [9]}))
+
+
+def test_overlap_when_incoming_benched():
+    assert "overlap" in kinds(ctx(my_starters_after=["s2"]))
+
+
+def test_injury_history():
+    c = callouts(ctx(games_missed={"in1": {2025: 5, 2024: 0}}))
+    assert any(x.kind == "injury" and "Inco" in x.text for x in c)
+    assert "injury" in kinds(ctx(injury={"out1": "Questionable"}))
+
+
+def test_market_buy_low():
+    c = callouts(ctx(trend={"in1": -0.06, "out1": 0.0}))
+    assert any(x.kind == "market" and "buying low" in x.text for x in c)
+
+
+def test_partner_needs():
+    c = callouts(ctx(partner_weak_positions=["QB"]))
+    assert any(x.kind == "needs" and "QB" in x.text for x in c)
