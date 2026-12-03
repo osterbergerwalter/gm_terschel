@@ -40,3 +40,44 @@ def test_position_ranks(state):
     assert ranks[rbs[1]] == 1 and ranks[rbs[0]] == 2
     assert rbs[2] not in ranks
     assert ranks[qb] == 1
+
+
+from dynasty.league import Player  # noqa: E402
+from dynasty.playerstats import games_played, is_dart_throw, physical_percentiles  # noqa: E402
+
+
+def test_percentiles_bounds():
+    raw = load("players_min.json")
+    pct = physical_percentiles(raw)
+    vals = [v for hw in pct.values() for v in hw if v is not None]
+    assert vals and all(0 <= v <= 100 for v in vals)
+    rbs = {pid: int(r["height"]) for pid, r in raw.items() if r.get("position") == "RB" and r.get("height")}
+    tallest = max(rbs, key=rbs.get)
+    assert pct[tallest][0] >= 90
+
+
+def test_missing_height_is_none_and_not_dart(state):
+    raw = {"a": {"position": "RB", "height": "", "weight": "", "active": True},
+           "b": {"position": "RB", "height": "70", "weight": "200", "active": True}}
+    pct = physical_percentiles(raw)
+    assert pct["a"] == (None, None)
+    state.players["a"] = Player("a", "No Size", "RB", "TEN", 22.0, None)
+    assert not is_dart_throw("a", state, {"a": 100.0, "b": 9000.0}, pct)
+
+
+def test_games_played_history(state, full_client):
+    pid = next(p.id for p in state.players.values() if p.name == "Tony Pollard")
+    gp = games_played(full_client, [2023, 2024, 2025])
+    assert gp[pid][2025] == 17
+
+
+def test_dart_throw_rules(state):
+    state.players["y"] = Player("y", "Young Big", "WR", "TEN", 23.0, None)
+    state.players["o"] = Player("o", "Old Big", "WR", "TEN", 26.0, None)
+    values = {"y": 500.0, "o": 500.0, "s1": 6000.0, "s2": 7000.0}
+    for pid in ("s1", "s2"):
+        state.players[pid] = Player(pid, pid, "WR", "TEN", 25.0, None)
+    pct = {"y": (40.0, 75.0), "o": (80.0, 80.0), "s1": (50.0, 50.0), "s2": (50.0, 50.0)}
+    assert is_dart_throw("y", state, values, pct)
+    assert not is_dart_throw("o", state, values, pct)
+    assert not is_dart_throw("s2", state, values, pct)
