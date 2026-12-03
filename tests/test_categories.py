@@ -1,0 +1,69 @@
+from dynasty.categories import player_labels
+
+
+def labels(**kw):
+    base = dict(pos="WR", age=25.0, depth=1, trend_pct=0.0, weekly=[], prod_rank=None,
+                value_rank=None, games=None, years_exp=3, season=2026)
+    return player_labels(**(base | kw))
+
+
+def test_quiet_player_has_no_labels():
+    assert labels() == []
+
+
+def test_rising_and_falling_only_for_relevant_players():
+    assert "rising" in labels(trend_pct=0.15, value_rank=36) and "rising" not in labels(trend_pct=0.14, value_rank=36)
+    assert "falling" in labels(trend_pct=-0.15, value_rank=1) and "falling" not in labels(trend_pct=-0.14, value_rank=1)
+    assert "rising" not in labels(trend_pct=0.5, value_rank=37)
+    assert "falling" not in labels(trend_pct=-0.5, value_rank=None)
+
+
+def test_aging_past_position_peak():
+    assert "aging" in labels(pos="RB", age=27.0)
+    assert "aging" not in labels(pos="RB", age=26.0)
+    assert "aging" not in labels(pos="QB", age=33.0)
+    assert "aging" not in labels(age=None)
+
+
+def test_breakout_needs_six_games_and_a_real_jump():
+    early = [(w, 8.0) for w in range(1, 7)]
+    hot = early + [(7, 14.0), (8, 13.0), (9, 15.0)]
+    assert "breakout" in labels(weekly=[(w, p, None) for w, p in hot])
+    assert "breakout" in labels(weekly=[(w, p, None) for w, p in hot], value_rank=13)
+    assert "breakout" not in labels(weekly=[(w, p, None) for w, p in hot], value_rank=12)  # already established
+    # 50% up but under 6 points more per game
+    small = [(w, 6.0) for w in range(1, 7)] + [(7, 11.0), (8, 11.0), (9, 11.0)]
+    assert "breakout" not in labels(weekly=[(w, p, None) for w, p in small])
+    # missed weeks don't count as games
+    few = [(1, 5.0), (2, None), (3, 5.0), (4, 12.0), (5, 12.0), (6, 12.0)]
+    assert "breakout" not in labels(weekly=[(w, p, None) for w, p in few])
+
+
+def test_buy_low_and_sell_high():
+    assert "buy_low" in labels(prod_rank=10, value_rank=22)
+    assert "buy_low" not in labels(prod_rank=10, value_rank=21)
+    assert "buy_low" not in labels(prod_rank=40, value_rank=60)  # not producing enough to matter
+    assert "sell_high" in labels(prod_rank=22, value_rank=10)
+    assert "sell_high" not in labels(prod_rank=22, value_rank=10, age=22.0)  # young: value is about later
+    assert "sell_high" not in labels(prod_rank=None, value_rank=10)
+
+
+def test_injury_risk_counts_seasons_in_the_nfl():
+    assert "injury_risk" in labels(games={2023: 10, 2024: 17, 2025: 12})
+    assert "injury_risk" not in labels(games={2023: 10, 2024: 17, 2025: 13})
+    # 2023 was before he entered the league
+    assert "injury_risk" not in labels(games={2023: 0, 2024: 9, 2025: 17}, years_exp=2)
+
+
+def test_handcuff_is_a_backup_rb():
+    assert "handcuff" in labels(pos="RB", depth=2)
+    assert "handcuff" not in labels(pos="RB", depth=1)
+    assert "handcuff" not in labels(pos="WR", depth=2)
+
+
+def test_stud_is_top_six_by_value_and_production():
+    assert labels(prod_rank=6, value_rank=6)[0] == "stud"
+    assert "stud" not in labels(prod_rank=7, value_rank=1)
+    assert "stud" not in labels(prod_rank=1, value_rank=7)
+    assert "stud" not in labels(prod_rank=None, value_rank=1)
+    assert "stud" not in labels(pos="DB", prod_rank=1, value_rank=1)

@@ -26,18 +26,75 @@ document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("cli
 // ---------- league map ----------
 let mapChart = null;
 
-async function loadMap() {
-  let m;
-  try { m = await api("/api/league"); } catch (e) { $("#map-note").textContent = e.message; return; }
+let mapData = null;
+const median = (xs) => { const a = xs.filter((x) => x !== null && x !== undefined).sort((p, q) => p - q), n = a.length;
+  return n ? (n % 2 ? a[(n - 1) / 2] : (a[n / 2 - 1] + a[n / 2]) / 2) : 0; };
+const MAP_GROUPS = ["QB", "RB", "WR", "TE", "Other", "Picks"];
+
+// Scatter views: what goes across and up, and how to read it.
+function mapViews(m) {
   const inSeason = m.in_season;
   // Title odds bunch near 0, so plot on a square-root scale (ticks show real %).
   const tr = (v) => (inSeason ? Math.sqrt(v * 100) : v);
-  const yv = (t) => tr(t.y);
-  $("#map-note").textContent = `Across: total dynasty value (players + picks). Up: ${m.y_label}. ` +
-    "Dashed lines are the league middle. Click a team to trade with them.";
+  return {
+    now: {
+      x: (t) => t.value, y: (t) => tr(t.y), mx: m.median_value, my: tr(m.median_y),
+      note: `Across: total dynasty value (players + picks). Up: ${m.y_label}. Dashed lines are the league middle.`,
+      corners: ["ALL-IN", "STUCK IN THE MIDDLE", "CONTENDERS", "REBUILDERS"],
+      tip: (t) => `value ${int(t.value)}, ${inSeason ? pct(t.y) + " title odds" : num(t.y) + " pts/g"}`,
+      xs: { title: "Dynasty value" },
+      ys: inSeason
+        ? { title: { display: true, text: "Title odds (%)" }, min: 0,
+            max: Math.sqrt(Math.max(...m.teams.map((t) => t.y * 100), 1)) * 1.08,
+            afterBuildTicks: (ax) => { ax.ticks = [0, 1, 5, 10, 20, 40, 60, 80, 100].map((v) => ({ value: Math.sqrt(v) })).filter((t) => t.value <= ax.max); },
+            ticks: { callback: (v) => `${Math.round(v * v)}%` } }
+        : { title: { display: true, text: "Starter pts/g" } },
+    },
+    points: {
+      x: (t) => t.value, y: (t) => t.starter_ppg,
+      note: `Across: total dynasty value. Up: ${m.ppg_label}, from each team's best lineup. ` +
+        "High and left: scoring more than its value suggests. Low and right: value that isn't scoring yet.",
+      corners: ["OVERACHIEVING", "WEAK", "STRONG", "UNDERACHIEVING"],
+      tip: (t) => `value ${int(t.value)}, ${num(t.starter_ppg)} pts/g`,
+      xs: { title: "Dynasty value" }, ys: { title: { display: true, text: "Starter pts/g" } },
+    },
+    bench: {
+      x: (t) => t.starters_value, y: (t) => t.bench_value,
+      note: "Across: dynasty value of each team's best lineup. Up: value on the bench (depth and trade chips; picks not included). " +
+        "Teams high on bench value can pay for an upgrade.",
+      corners: ["DEEP, WEAK STARTERS", "THIN", "LOADED", "TOP-HEAVY"],
+      tip: (t) => `starters ${int(t.starters_value)}, bench ${int(t.bench_value)}`,
+      xs: { title: "Starters' value" }, ys: { title: { display: true, text: "Bench value" } },
+    },
+    age: {
+      x: (t) => t.value, y: (t) => t.age,
+      note: "Across: total dynasty value. Up: younger. Age is weighted by value, so a team's stars count more than its deep bench.",
+      corners: ["YOUNG, LOW VALUE", "OLD, LOW VALUE", "YOUNG AND STRONG", "OLD AND STRONG"],
+      tip: (t) => `value ${int(t.value)}, age ${num(t.age)}`,
+      xs: { title: "Dynasty value" }, ys: { title: { display: true, text: "Age (value-weighted)" }, reverse: true },
+    },
+  };
+}
+
+async function loadMap() {
+  try { mapData = await api("/api/league"); } catch (e) { $("#map-note").textContent = e.message; return; }
+  drawMap();
+}
+
+function drawMap() {
+  const m = mapData;
+  if (!m) return;
+  const view = $("#map-view").value;
+  if (mapChart) mapChart.destroy();
+  $("#map-groups").hidden = view !== "now";
+  if (view === "positions") { drawPositions(m); return; }
+  const v = mapViews(m)[view];
+  const mx = v.mx ?? median(m.teams.map(v.x)), my = v.my ?? median(m.teams.map(v.y));
+  $("#map-note").textContent = v.note + " Click a team to trade with them.";
 
   const accent = cssVar("--accent"), give = cssVar("--give"), muted = cssVar("--muted"), text = cssVar("--text"), line = cssVar("--line");
   const colorOf = (t) => (t.mine ? give : t.id === S.partner ? accent : muted);
+  const teams = m.teams.filter((t) => v.x(t) !== null && v.y(t) !== null);
   const labels = {
     id: "labels",
     afterDatasetsDraw(chart) {
@@ -45,21 +102,22 @@ async function loadMap() {
       ctx.save();
       // median lines
       ctx.setLineDash([5, 4]); ctx.strokeStyle = muted; ctx.globalAlpha = 0.6;
-      const mx = x.getPixelForValue(m.median_value), my = y.getPixelForValue(tr(m.median_y));
-      ctx.beginPath(); ctx.moveTo(mx, a.top); ctx.lineTo(mx, a.bottom); ctx.moveTo(a.left, my); ctx.lineTo(a.right, my); ctx.stroke();
+      const px = x.getPixelForValue(mx), py = y.getPixelForValue(my);
+      ctx.beginPath(); ctx.moveTo(px, a.top); ctx.lineTo(px, a.bottom); ctx.moveTo(a.left, py); ctx.lineTo(a.right, py); ctx.stroke();
+      // corner names: top-left, bottom-left, top-right, bottom-right
+      const [tl, bl, trn, br] = v.corners;
       ctx.setLineDash([]); ctx.globalAlpha = 0.55; ctx.fillStyle = muted; ctx.font = "600 11px -apple-system, sans-serif";
-      ctx.textAlign = "left"; ctx.fillText("ALL-IN", a.left + 6, a.top + 14); ctx.fillText("STUCK IN THE MIDDLE", a.left + 6, a.bottom - 6);
-      ctx.textAlign = "right"; ctx.fillText("CONTENDERS", a.right - 6, a.top + 14); ctx.fillText("REBUILDERS", a.right - 6, a.bottom - 6);
+      ctx.textAlign = "left"; ctx.fillText(tl, a.left + 6, a.top + 14); ctx.fillText(bl, a.left + 6, a.bottom - 6);
+      ctx.textAlign = "right"; ctx.fillText(trn, a.right - 6, a.top + 14); ctx.fillText(br, a.right - 6, a.bottom - 6);
       // team names
-      ctx.globalAlpha = 1; ctx.font = "12px -apple-system, sans-serif"; ctx.textAlign = "center";
+      ctx.globalAlpha = 1; ctx.textAlign = "center";
       const corner = (txt, left, top) => {
         const w = ctx.measureText(txt).width + 12, y0 = top ? a.top : a.bottom - 18;
         return { l: left ? a.left : a.right - w, r: left ? a.left + w : a.right, t: y0, b: y0 + 18 };
       };
-      ctx.font = "600 11px -apple-system, sans-serif";
-      const placed = [corner("ALL-IN", 1, 1), corner("STUCK IN THE MIDDLE", 1, 0), corner("CONTENDERS", 0, 1), corner("REBUILDERS", 0, 0)];
+      const placed = [corner(tl, 1, 1), corner(bl, 1, 0), corner(trn, 0, 1), corner(br, 0, 0)];
       ctx.font = "12px -apple-system, sans-serif";
-      const pts = chart.getDatasetMeta(0).data.map((pt, i) => ({ pt, t: m.teams[i] })).sort((a, b) => a.pt.x - b.pt.x);
+      const pts = chart.getDatasetMeta(0).data.map((pt, i) => ({ pt, t: teams[i] })).sort((p, q) => p.pt.x - q.pt.x);
       for (const { pt, t } of pts) {
         const name = t.name.length > 18 ? t.name.slice(0, 17) + "…" : t.name;
         const w = ctx.measureText(name).width, h = 13;
@@ -75,31 +133,25 @@ async function loadMap() {
       ctx.restore();
     },
   };
-  if (mapChart) mapChart.destroy();
   mapChart = new Chart($("#map"), {
     type: "scatter",
     data: { datasets: [{
-      data: m.teams.map((t) => ({ x: t.value, y: yv(t) })),
-      pointRadius: m.teams.map((t) => (t.mine || t.id === S.partner ? 8 : 6)),
+      data: teams.map((t) => ({ x: v.x(t), y: v.y(t) })),
+      pointRadius: teams.map((t) => (t.mine || t.id === S.partner ? 8 : 6)),
       pointHoverRadius: 9,
-      backgroundColor: m.teams.map(colorOf),
+      backgroundColor: teams.map(colorOf),
     }] },
     options: {
       maintainAspectRatio: false, layout: { padding: { top: 18 } },
       plugins: { legend: { display: false }, tooltip: { callbacks: {
-        label: (c) => { const t = m.teams[c.dataIndex]; return `${t.name}: value ${int(t.value)}, ${inSeason ? pct(t.y) + " title odds" : num(t.y) + " pts/g"}`; },
+        label: (c) => { const t = teams[c.dataIndex]; return `${t.name}: ${v.tip(t)}`; },
       } } },
       scales: {
-        x: { title: { display: true, text: "Dynasty value" }, grid: { color: line } },
-        y: inSeason
-          ? { title: { display: true, text: "Title odds (%)" }, grid: { color: line }, min: 0,
-              max: Math.sqrt(Math.max(...m.teams.map((t) => t.y * 100), 1)) * 1.08,
-              afterBuildTicks: (ax) => { ax.ticks = [0, 1, 5, 10, 20, 40, 60, 80, 100].map((v) => ({ value: Math.sqrt(v) })).filter((t) => t.value <= ax.max); },
-              ticks: { callback: (v) => `${Math.round(v * v)}%` } }
-          : { title: { display: true, text: "Starter pts/g" }, grid: { color: line } },
+        x: { title: { display: true, text: v.xs.title }, grid: { color: line } },
+        y: { grid: { color: line }, ...v.ys },
       },
-      onClick: (_, els) => { if (els.length) pickPartner(m.teams[els[0].index]); },
-      onHover: (e, els) => { e.native.target.style.cursor = els.length && !m.teams[els[0].index].mine ? "pointer" : "default"; },
+      onClick: (_, els) => { if (els.length) pickPartner(teams[els[0].index]); },
+      onHover: (e, els) => { e.native.target.style.cursor = els.length && !teams[els[0].index].mine ? "pointer" : "default"; },
     },
     plugins: [labels],
   });
@@ -110,6 +162,36 @@ async function loadMap() {
       `<li class="${t.mine ? "mine" : ""}" ${t.mine ? "" : `data-partner="${esc(t.id)}"`}>${esc(t.name)}${t.mine ? " (you)" : ""}</li>`).join("") || '<li class="muted">None</li>'}</ul></div>`;
   }).join("");
 }
+
+// Value by position group: one stacked bar per team, most valuable team first.
+function drawPositions(m) {
+  $("#map-note").textContent = "Each team's dynasty value split by position group, most valuable team first. " +
+    "Short bars in a color show where a team is thin. Click a team to trade with them.";
+  const teams = [...m.teams].sort((a, b) => b.value - a.value);
+  const colors = { QB: cssVar("--accent"), RB: cssVar("--give"), WR: cssVar("--warn"), TE: cssVar("--bad"), Other: cssVar("--line"), Picks: cssVar("--muted") };
+  const groups = MAP_GROUPS.filter((g) => g !== "Other" || teams.some((t) => t.by_pos.Other > 0));
+  mapChart = new Chart($("#map"), {
+    type: "bar",
+    data: {
+      labels: teams.map((t) => (t.mine ? `${t.name} (you)` : t.name)),
+      datasets: groups.map((g) => ({ label: g, data: teams.map((t) => t.by_pos[g]), backgroundColor: colors[g] })),
+    },
+    options: {
+      indexAxis: "y", maintainAspectRatio: false,
+      plugins: { legend: { position: "bottom", labels: { boxWidth: 10 } },
+        tooltip: { callbacks: { label: (c) => `${c.dataset.label}: ${int(c.raw)}` } } },
+      scales: {
+        x: { stacked: true, title: { display: true, text: "Dynasty value" }, grid: { color: cssVar("--line") } },
+        y: { stacked: true, grid: { display: false },
+             ticks: { color: (c) => (teams[c.index]?.mine ? cssVar("--give") : cssVar("--text")) } },
+      },
+      onClick: (_, els) => { if (els.length) pickPartner(teams[els[0].index]); },
+      onHover: (e, els) => { e.native.target.style.cursor = els.length && !teams[els[0].index].mine ? "pointer" : "default"; },
+    },
+  });
+}
+
+$("#map-view").addEventListener("change", drawMap);
 
 async function pickPartner(team) {
   if (!team || team.mine || team.id === S.partner) return;

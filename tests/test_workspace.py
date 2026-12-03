@@ -398,3 +398,25 @@ def test_board_has_position_ranks(workspace):
     row = next(r for r in rows if r["name"] == "Tony Pollard")
     assert p["career"]["value_rank"] == row["value_rank"]
     assert p["season"]["ppg_rank"] == row["ppg_rank"] and p["season"]["ros_rank"] == row["ros_rank"]
+
+
+def test_board_and_profile_have_labels(workspace):
+    rows = workspace.board()
+    assert all(isinstance(r["labels"], list) for r in rows)
+    assert all(("dart" in r["labels"]) == r["dart"] for r in rows)
+    seen = {lab for r in rows for lab in r["labels"]}
+    assert {"handcuff", "aging", "stud"} <= seen, seen
+    r = next(r for r in rows if r["labels"])
+    assert workspace.profile(r["id"])["labels"] == r["labels"]
+
+
+def test_league_map_views(workspace):
+    from dynasty.values import roster_value
+    m = workspace.league_map()
+    for t in m["teams"]:
+        assert t["starter_ppg"] > 0 and t["starters_value"] >= 0 and t["bench_value"] >= 0
+        assert t["age"] is None or 20 < t["age"] < 40
+        assert set(t["by_pos"]) == {"QB", "RB", "WR", "TE", "Other", "Picks"}
+        assert abs(sum(t["by_pos"].values()) - roster_value(t["id"], workspace.state, workspace.values)) < 1e-6
+        assert t["by_pos"]["Picks"] >= 0 and t["by_pos"]["Other"] >= 0
+    assert m["ppg_label"]
