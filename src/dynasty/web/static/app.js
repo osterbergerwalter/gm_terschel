@@ -48,7 +48,7 @@ const DEFS = {
   peak: "Ages when players at this position usually score the most.",
   dart: "Dart throw: 24 or younger, valued at or below the median for his position, and in the top 40% at his position for height or weight. A cheap bet on upside.",
   stud: "Stud: a top-6 player at his position by both dynasty value and production (rest-of-season projection, or points per game out of season). Elite now and later.",
-  starter: "Starter: top 12 at his position by both dynasty value and production (rest-of-season projection, or points per game out of season), but not a stud. The 12 is your league's number of teams, so it's a player most teams would start.",
+  starter: "Starter: ranks high enough in production (rest-of-season projection, or points per game out of season) to be in a starting lineup in your league, but isn't a stud. The cutoff is how many players at his position your league starts, counting flex spots: every team's best lineup, added up.",
   potential_stud: "Potential stud: valued in the top 12 at his position but not producing like a top 6 yet, and young (not past the first year of his position's peak: QB under 27, RB under 24, WR under 25, TE under 26). The market expects a stud.",
   previous_stud: "Previous stud: finished top 6 at his position in points per game (8+ games, your scoring) in one of the last 3 seasons, but isn't a stud now.",
   rising: "Rising: dynasty value up 15% or more in the last 30 days, for a top-36 player at his position by value.",
@@ -57,7 +57,9 @@ const DEFS = {
   breakout: "Breakout: in his last 3 games he scored at least 50% and 6 points per game more than his earlier average (6+ games played), and he isn't already a top-12 value at his position.",
   buy_low: "Buy low: he produces (rest-of-season projection, or points per game out of season) like a top-36 player at his position, at least 12 spots better than his value rank. The market hasn't caught up.",
   sell_high: "Sell high: he's valued as a top-36 player at his position, at least 12 spots better than he produces, and he's not young (past the first year of his position's peak).",
+  outperforming: "Outperforming: top 24 at his position in points per game this season (6+ games), at least 6 spots better than his rest-of-season projection rank. Producing more than the projections expect from here; ask whether it lasts.",
   injury_risk: "Injury risk: missed 5 or more games in at least 2 of the last 3 seasons he was in the league, or 10 or more in one of them (not counting his rookie year, when backups often sit healthy). Sleeper has no injury log, so this counts games without stats.",
+  rookie: "Rookie: in his first NFL season.",
   handcuff: "Handcuff: second running back on his NFL team's depth chart. He'd start if the starter got hurt.",
   colors: "Green is better, red is worse, compared with rostered players at the same position.",
 };
@@ -65,7 +67,7 @@ const DEFS = {
 const LABELS = {
   stud: ["stud", "stud"], starter: ["starter", "starter"], potential_stud: ["potential stud", "stud-soon"], previous_stud: ["previous stud", "stud-was"], dart: ["dart", ""], rising: ["rising", "good"], falling: ["falling", "bad"], aging: ["aging vet", "bad"],
   breakout: ["breakout", "good"], buy_low: ["buy low", "good"], sell_high: ["sell high", "bad"],
-  injury_risk: ["injury risk", "bad"], handcuff: ["handcuff", ""],
+  outperforming: ["outperforming", "warn"], injury_risk: ["injury risk", "bad"], handcuff: ["handcuff", ""], rookie: ["rookie", ""],
 };
 const tags = (labels) => (labels || []).map((k) => LABELS[k] ? `<span class="tag ${LABELS[k][1]}" tabindex="0" data-def="${k}">${LABELS[k][0]}</span>` : "").join("");
 const def = (key, label) => `<span class="def" tabindex="0" data-def="${key}">${label}</span>`;

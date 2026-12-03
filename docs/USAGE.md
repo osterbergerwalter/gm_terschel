@@ -56,9 +56,10 @@ Options: `--port 9000`, `--no-open` (don't open a browser tab), `--refresh`.
   board to one of them. Hover or tap a label for its rule.
   - **Stud**: top 6 at his position by both dynasty value and production
     (rest-of-season projection, or points per game out of season).
-  - **Starter**: top N at his position by both value and production, where N
-    is your league's number of teams, but not a stud. A player most teams
-    would start.
+  - **Starter**: produces well enough to be in a starting lineup in your
+    league, but isn't a stud. The cutoff is how many players at his position
+    the league starts, counting flex spots (every team's best lineup, added
+    up): in a 12-team superflex league with 2 WR and 2 FLEX, about 34 WRs.
   - **Potential stud**: valued in the top 12 at his position, not producing
     like a top 6 yet, and young (not past the first year of his position's
     peak).
@@ -75,11 +76,15 @@ Options: `--port 9000`, `--no-open` (don't open a browser tab), `--refresh`.
     his value rank. **Sell high**: valued in the top 36, at least 12 spots
     better than he produces, and not young (as for potential stud). Production is the
     rest-of-season projection (points per game out of season).
+  - **Outperforming**: top 24 at his position in points per game (6+
+    games), at least 6 spots better than his rest-of-season projection rank.
+    In season only.
   - **Aging vet**: past his position's usual peak (QB 33, RB 26, WR 28, TE 29).
   - **Injury risk**: missed 5+ games in at least 2 of his last 3 seasons, or
     10+ in one of them other than his rookie year (rookie backups often sit
     healthy). QB/RB/WR/TE only.
   - **Handcuff**: second RB on his NFL team's depth chart.
+  - **Rookie**: in his first NFL season.
 - **Hide mine** hides your own players.
 - **PO/g** is the projected points per game in your fantasy playoff weeks
   (blank out of season).

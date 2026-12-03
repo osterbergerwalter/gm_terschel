@@ -94,11 +94,27 @@ def test_previous_stud_needs_a_past_top_finish_and_not_a_stud_now():
     assert "previous_stud" not in labels(past_top=[2024], prod_rank=2, value_rank=3)
 
 
-def test_starter_is_top_n_by_value_and_production_below_stud():
-    assert "starter" in labels(prod_rank=12, value_rank=7)
-    assert "starter" not in labels(prod_rank=13, value_rank=7)
-    assert "starter" not in labels(prod_rank=5, value_rank=13)
-    assert "starter" not in labels(prod_rank=3, value_rank=3)  # a stud instead
-    assert "starter" in labels(prod_rank=10, value_rank=10, teams=10)
-    assert "starter" not in labels(prod_rank=11, value_rank=10, teams=10)
-    assert "starter" not in labels(pos="K", prod_rank=2, value_rank=2)
+def test_starter_is_within_how_many_the_league_starts_at_his_position():
+    assert "starter" in labels(prod_rank=34, starters=34)
+    assert "starter" not in labels(prod_rank=35, starters=34)
+    assert "starter" in labels(prod_rank=21, value_rank=60, starters=34)  # value doesn't matter: it's about now
+    assert "starter" not in labels(prod_rank=3, value_rank=3, starters=34)  # a stud instead
+    assert "starter" not in labels(prod_rank=5, starters=None)  # league starts none at his position
+    assert "starter" not in labels(pos="K", prod_rank=2, starters=12)
+
+
+def test_outperforming_beats_his_projection_rank():
+    played = [(w, 15.0, None) for w in range(1, 7)]
+    assert "outperforming" in labels(pos="QB", ppg_rank=3, ros_rank=12, weekly=played)
+    assert "outperforming" in labels(ppg_rank=24, ros_rank=30, weekly=played)
+    assert "outperforming" not in labels(ppg_rank=25, ros_rank=40, weekly=played)  # not producing enough to matter
+    assert "outperforming" not in labels(ppg_rank=3, ros_rank=8, weekly=played)  # gap under 6
+    assert "outperforming" not in labels(ppg_rank=3, ros_rank=None, weekly=played)  # out of season
+    assert "outperforming" not in labels(ppg_rank=3, ros_rank=12, weekly=played[:5])  # too few games
+    assert "outperforming" not in labels(pos="K", ppg_rank=1, ros_rank=20, weekly=played)
+
+
+def test_rookie_is_first_nfl_season():
+    assert "rookie" in labels(years_exp=0)
+    assert "rookie" not in labels(years_exp=1)
+    assert "rookie" not in labels(years_exp=None)
