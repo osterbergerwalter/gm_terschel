@@ -51,7 +51,7 @@ def create_app(ws: Workspace, reload: Callable[[], Workspace] | None = None) -> 
 
     @app.get("/api/headshot/{pid}")
     def headshot(pid: str):
-        if not re.fullmatch(r"\d{1,10}", pid):
+        if not re.fullmatch(r"[1-9][0-9]{0,9}", pid):
             raise HTTPException(400, "Bad player id")
         img = _HEADSHOTS.get(pid) or fetch_headshot(pid)
         if img is not None:

@@ -74,3 +74,8 @@ def test_headshot_missing(api, monkeypatch):
 
     monkeypatch.setattr(appmod, "fetch_headshot", lambda pid: None)
     assert api.get("/api/headshot/123").status_code == 404
+
+
+def test_headshot_ascii_digits_only(api):
+    assert api.get("/api/headshot/٤٠٣٤").status_code == 400
+    assert api.get("/api/headshot/04034").status_code == 400
