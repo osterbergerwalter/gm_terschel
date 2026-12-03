@@ -127,7 +127,7 @@ def load_league_state(league_id: str, client: Client) -> LeagueState:
         picks[owner].append(pk)
 
     schedule: dict[int, list[tuple[int, int]]] = {}
-    for week in range(max(last_scored, current_week - 1) + 1, playoff_start):
+    for week in range(last_scored + 1, playoff_start):
         by_id: dict[int, list[int]] = {}
         for m in client.get_json(f"{base}/matchups/{week}"):
             if m.get("matchup_id") is not None:

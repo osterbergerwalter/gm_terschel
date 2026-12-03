@@ -11,7 +11,7 @@ from rich.table import Table
 from dynasty.client import Client, DataError
 from dynasty.league import LeagueState, load_league_state
 from dynasty.lineup import optimal_lineup
-from dynasty.projections import fit_residual_sd, last_season_ppg, weekly_projections
+from dynasty.projections import NoProjections, fit_residual_sd, last_season_ppg, weekly_projections
 from dynasty.simulate import Odds, SeasonOver, in_season, remaining_weeks, simulate
 from dynasty.trade import AmbiguousName, Trade, apply_trade, find_team, parse_asset
 from dynasty.values import SOURCE, load_values, pick_value, roster_value
@@ -28,13 +28,17 @@ def make_client(refresh: bool) -> Client:
     return Client(cache_dir=Path("data/cache"), refresh=refresh)
 
 
-def _run_sim(state: LeagueState, client, sims: int, base: LeagueState | None = None):
-    """Projections + variance are computed from `base` (the real league) so before/after share draws."""
-    base = base or state
-    weeks = remaining_weeks(base)
-    proj = weekly_projections(base, weeks, client)
-    sd = fit_residual_sd(base, list(range(1, base.last_scored_week + 1)), client)
+def _run_sim(state: LeagueState, client):
+    """Projections + variance from the real league, shared by before/after runs (same random draws)."""
+    proj = weekly_projections(state, remaining_weeks(state), client)
+    sd = fit_residual_sd(state, list(range(1, state.last_scored_week + 1)), client)
     return proj, sd
+
+
+def _why_no_odds(state: LeagueState) -> str:
+    if state.current_week <= state.playoff_start + 2:
+        return "Playoffs under way: v1 doesn't simulate a bracket that has already started."
+    return "Offseason: title odds need next season's projections, which aren't available yet."
 
 
 def _pct(x: float) -> str:
@@ -53,9 +57,13 @@ def odds(league: str = typer.Option(DEFAULT_LEAGUE, help="Sleeper league id"),
     client = make_client(refresh)
     state = load_league_state(league, client)
     if not in_season(state):
-        console.print("The season's playoffs are under way or over; odds are unavailable.")
+        console.print(f"Odds unavailable. {_why_no_odds(state)}")
         raise typer.Exit(0)
-    proj, sd = _run_sim(state, client, sims)
+    try:
+        proj, sd = _run_sim(state, client)
+    except NoProjections as e:
+        console.print(f"Odds unavailable: Sleeper projections are missing ({e}).")
+        raise typer.Exit(0)
     result = simulate(state, proj, sd, n=sims)
     table = Table(title=f"Odds after week {state.last_scored_week} ({sims:,} simulations)")
     for c in ("Team", "Record", "Playoffs", "Title", "Proj pts/wk"):
@@ -78,8 +86,10 @@ def _parse_all(texts: list[str], owner: int, state: LeagueState):
                 raise typer.Exit(1)
             for i, name in enumerate(e.candidates, 1):
                 console.print(f"  {i}. {name}")
-            choice = typer.prompt(f"Which player did you mean by '{text}'?", type=int)
-            out.append(parse_asset(e.candidates[choice - 1], owner, state))
+            n = len(e.candidates)
+            while not 1 <= (choice := typer.prompt(f"Which player did you mean by '{text}'? (1-{n})", type=int)) <= n:
+                console.print(f"{choice} is not in the range 1-{n}.")
+            out.append(e.ids[choice - 1])
         except ValueError as e:
             console.print(f"[red]{e}[/red]")
             raise typer.Exit(1)
@@ -118,8 +128,14 @@ def trade(give: list[str] = typer.Option([], "--give", help="Asset you give (pla
             console.print(f"[yellow]{warning}[/yellow]")
 
     rows: dict[int, list[tuple[str, str, str, str]]] = {me: [], other: []}
+    footer = _why_no_odds(state)
+    proj = None
     if in_season(state):
-        proj, sd = _run_sim(state, client, sims)
+        try:
+            proj, sd = _run_sim(state, client)
+        except NoProjections as e:
+            footer = f"Title odds unavailable: Sleeper projections are missing ({e})."
+    if proj is not None:
         before_o, after_o = simulate(state, proj, sd, n=sims), simulate(after, proj, sd, n=sims)
         for rid in rows:
             b, a = before_o[rid], after_o[rid]
@@ -136,9 +152,8 @@ def trade(give: list[str] = typer.Option([], "--give", help="Asset you give (pla
             rows[rid] += [
                 ("Playoff odds", "unavailable", "unavailable", ""),
                 ("Title odds", "unavailable", "unavailable", ""),
-                ("Pts/game (last season, starters)", f"{b:.1f}", f"{a:.1f}", f"{a - b:+.1f}"),
+                ("Pts/game (latest season, starters)", f"{b:.1f}", f"{a:.1f}", f"{a - b:+.1f}"),
             ]
-        footer = "Offseason: title odds need next season's projections, which aren't available yet."
     for rid in rows:
         b, a = roster_value(rid, state, values), roster_value(rid, after, values)
         rows[rid].append(("Dynasty value", f"{b:,.0f}", f"{a:,.0f}", f"{a - b:+,.0f}"))

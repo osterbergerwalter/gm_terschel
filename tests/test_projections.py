@@ -52,3 +52,10 @@ def test_shape_change_raises(state):
     client = FakeClient({pj.PROJ_URL.format(season=2026, week=14): {"oops": 1}})
     with pytest.raises(DataError, match="projections"):
         pj.weekly_projections(state, [14], client)
+
+
+def test_empty_projections_raise(state, full_client):
+    routes = dict(full_client.routes)
+    routes[pj.PROJ_URL.format(season=2026, week=14)] = []
+    with pytest.raises(pj.NoProjections, match="14"):
+        pj.weekly_projections(state, [14], FakeClient(routes))

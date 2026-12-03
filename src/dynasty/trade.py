@@ -13,9 +13,10 @@ _PICK_RE = re.compile(r"^\s*(\d{4})\s+(?:r(?:ound)?\s*)?(\d)(?:st|nd|rd|th)?\s*(
 
 
 class AmbiguousName(ValueError):
-    def __init__(self, text: str, candidates: list[str]):
+    def __init__(self, text: str, candidates: list[str], ids: list[str] | None = None):
         self.text = text
         self.candidates = candidates
+        self.ids = ids or []
         hint = f"; did you mean: {', '.join(candidates)}" if candidates else ""
         super().__init__(f"can't tell which player '{text}' means{hint}")
 
@@ -52,7 +53,8 @@ def parse_asset(text: str, owner: int, state: LeagueState) -> Asset:
         hits = [pid for pid, n in roster.items() if n.lower() in close]
     if len(hits) == 1:
         return hits[0]
-    raise AmbiguousName(text, sorted(roster[pid] for pid in hits))
+    hits.sort(key=lambda pid: roster[pid])
+    raise AmbiguousName(text, [roster[pid] for pid in hits], hits)
 
 
 def find_team(text: str, state: LeagueState) -> int:

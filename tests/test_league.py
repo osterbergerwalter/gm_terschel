@@ -46,3 +46,12 @@ def test_players_loaded(state):
     p = next(p for p in state.players.values() if p.name == "Tony Pollard")
     assert p.pos == "RB"
     assert p.id in state.teams[5].players
+
+
+def test_unscored_finished_week_stays_in_schedule(fake_client):
+    from dynasty.league import SLEEPER, load_league_state
+    from tests.conftest import LEAGUE_ID
+
+    fake_client.routes[f"{SLEEPER}/state/nfl"] = {**fake_client.routes[f"{SLEEPER}/state/nfl"], "week": 14}
+    s = load_league_state(LEAGUE_ID, fake_client)
+    assert set(s.schedule) == {13, 14}  # week 13 not scored yet, so it must still be simulated

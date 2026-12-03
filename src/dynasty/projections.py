@@ -18,6 +18,11 @@ MIN_SAMPLES = 30
 FALLBACK_SD = 6.0
 MIN_PROJ_FOR_RESIDUAL = 3.0
 PAST_MAX_AGE = 7 * 86400
+MIN_PROJECTED_SHARE = 0.25  # below this share of rostered players with points, treat the week as unprojected
+
+
+class NoProjections(DataError):
+    """Sleeper has no usable projections for a week we need."""
 
 
 def _rows(client: Client, url: str, max_age_s: int = 3600) -> list[dict]:
@@ -37,6 +42,8 @@ def weekly_projections(state: LeagueState, weeks: list[int], client: Client) -> 
     for week in weeks:
         pts = _scored(_rows(client, PROJ_URL.format(season=state.season, week=week)), state.scoring)
         week_pts = {pid: pts.get(pid, 0.0) for pid in rostered}
+        if sum(v > 0 for v in week_pts.values()) < MIN_PROJECTED_SHARE * len(rostered):
+            raise NoProjections(f"no usable projections for week {week}")
         if week <= state.current_week + 1:
             for pid in rostered:
                 p = state.players.get(pid)

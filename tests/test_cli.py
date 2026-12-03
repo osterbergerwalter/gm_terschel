@@ -51,3 +51,34 @@ def test_offseason_mode(fake, monkeypatch):
     r = runner.invoke(cli.app, ["trade", "--give", "2029 1st", "--with", "11"], terminal_width=140)
     assert r.exit_code == 0, r.output
     assert "unavailable" in r.output and "Dynasty value" in r.output
+
+
+def test_empty_projections_fall_back(fake):
+    from dynasty.projections import PROJ_URL
+
+    for w in range(13, 18):
+        fake.routes[PROJ_URL.format(season=2026, week=w)] = []
+    r = runner.invoke(cli.app, ["trade", "--give", "2029 1st", "--with", "11"], terminal_width=140)
+    assert r.exit_code == 0, r.output
+    assert "unavailable" in r.output and "projections" in r.output.lower()
+    r = runner.invoke(cli.app, ["odds"])
+    assert r.exit_code == 0 and "unavailable" in r.output
+
+
+def test_prompt_rejects_out_of_range(fake):
+    r = runner.invoke(cli.app, ["trade", "--give", "Mike", "--with", "11", "--sims", "100"],
+                      input="0\n2\n", terminal_width=140)
+    assert r.exit_code == 0, r.output
+    assert "not in the range" in r.output
+
+
+def test_playoffs_footer(fake, monkeypatch):
+    def playoffs(league_id, client):
+        s = load_league_state(league_id, client)
+        s.current_week = 16
+        return s
+
+    monkeypatch.setattr(cli, "load_league_state", playoffs)
+    r = runner.invoke(cli.app, ["trade", "--give", "2029 1st", "--with", "11"], terminal_width=140)
+    assert r.exit_code == 0, r.output
+    assert "Playoffs under way" in r.output and "Offseason" not in r.output
