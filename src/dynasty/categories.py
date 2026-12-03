@@ -26,9 +26,11 @@ GameLog = list[tuple[int, float | None, float | None]]
 
 def player_labels(*, pos: str, age: float | None, depth: int | None, trend_pct: float, weekly: GameLog,
                   prod_rank: int | None, value_rank: int | None, games: dict[int, int] | None,
-                  years_exp: int | None, season: int, past_top: list[int] | None = None) -> list[str]:
+                  years_exp: int | None, season: int, past_top: list[int] | None = None,
+                  teams: int = 12) -> list[str]:
     """Labels in a fixed order. prod_rank is the position rank by production (ROS projection in season);
-    past_top lists past seasons he finished top 6 at his position in points per game."""
+    past_top lists past seasons he finished top 6 at his position in points per game; teams is the
+    league size, which sets the starter tier (top `teams` at the position)."""
     out = []
     peak = AGE_CURVES.get(pos)
     young = peak is not None and age is not None and age < peak[0] + YOUNG_YEARS
@@ -36,6 +38,8 @@ def player_labels(*, pos: str, age: float | None, depth: int | None, trend_pct: 
     if stud:
         out.append("stud")
     elif pos in STUD_POSITIONS:
+        if prod_rank and value_rank and prod_rank <= teams and value_rank <= teams:
+            out.append("starter")
         if young and value_rank and value_rank <= POTENTIAL and not (prod_rank and prod_rank <= STUD):
             out.append("potential_stud")
         if past_top:

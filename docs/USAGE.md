@@ -56,6 +56,9 @@ Options: `--port 9000`, `--no-open` (don't open a browser tab), `--refresh`.
   board to one of them. Hover or tap a label for its rule.
   - **Stud**: top 6 at his position by both dynasty value and production
     (rest-of-season projection, or points per game out of season).
+  - **Starter**: top N at his position by both value and production, where N
+    is your league's number of teams, but not a stud. A player most teams
+    would start.
   - **Potential stud**: valued in the top 12 at his position, not producing
     like a top 6 yet, and young (not past the first year of his position's
     peak).

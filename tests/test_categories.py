@@ -84,3 +84,13 @@ def test_previous_stud_needs_a_past_top_finish_and_not_a_stud_now():
     assert "previous_stud" in labels(past_top=[2024])
     assert "previous_stud" not in labels(past_top=[])
     assert "previous_stud" not in labels(past_top=[2024], prod_rank=2, value_rank=3)
+
+
+def test_starter_is_top_n_by_value_and_production_below_stud():
+    assert "starter" in labels(prod_rank=12, value_rank=7)
+    assert "starter" not in labels(prod_rank=13, value_rank=7)
+    assert "starter" not in labels(prod_rank=5, value_rank=13)
+    assert "starter" not in labels(prod_rank=3, value_rank=3)  # a stud instead
+    assert "starter" in labels(prod_rank=10, value_rank=10, teams=10)
+    assert "starter" not in labels(prod_rank=11, value_rank=10, teams=10)
+    assert "starter" not in labels(pos="K", prod_rank=2, value_rank=2)
