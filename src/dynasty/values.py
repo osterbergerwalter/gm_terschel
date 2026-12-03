@@ -9,7 +9,6 @@ from dynasty.league import LeagueState, Pick
 
 FC_BASE = "https://api.fantasycalc.com/values/current"
 FANTASYCALC_URL = f"{FC_BASE}?isDynasty=true&numQbs=2&numTeams=12&ppr=1"  # default: superflex, 12 teams, PPR
-SOURCE = "FantasyCalc (dynasty, superflex, 12 teams, PPR)"
 
 
 @dataclass(frozen=True)

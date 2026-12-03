@@ -144,3 +144,8 @@ def test_setup_load_failure_is_reported(tmp_path, monkeypatch):
 def test_picks_need_setup(setup_api):
     c, _ = setup_api
     assert c.get("/api/picks/5").status_code == 409
+
+
+def test_page_files_revalidate(api):
+    assert api.get("/").headers["cache-control"] == "no-cache"
+    assert api.get("/static/app.js").headers["cache-control"] == "no-cache"

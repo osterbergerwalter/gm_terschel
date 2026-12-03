@@ -98,6 +98,19 @@ td button.give { background: var(--give); }
 .dlg-actions { display: flex; gap: 8px; align-items: center; justify-content: flex-end; margin-top: 10px; }
 .dlg-actions #card-msg { margin-right: auto; }
 
+.setup { position: fixed; inset: 0; z-index: 20; background: var(--bg); overflow: auto; display: flex; justify-content: center; align-items: flex-start; padding: 8vh 16px; }
+.setup[hidden] { display: none; }
+.setup-card { width: min(520px, 100%); background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 22px 24px; }
+.setup-card h2 { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; }
+.setup-card h2 .logo { width: 34px; height: 34px; fill: var(--accent); }
+#setup-form { display: flex; gap: 8px; margin: 14px 0 6px; }
+#setup-form input { flex: 1; padding: 7px 9px; }
+.setup-card h4 { margin: 14px 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.setup-card .pick { display: flex; justify-content: space-between; width: 100%; text-align: left; background: var(--chip); color: var(--text); margin-bottom: 6px; padding: 8px 10px; }
+.setup-card .pick:hover, .setup-card .pick.on { outline: 2px solid var(--accent); }
+.setup-card .pick.mine { border-left: 4px solid var(--give); }
+.setup.busy .setup-card { opacity: .6; pointer-events: none; }
+
 @media (max-width: 900px) {
   .layout { grid-template-columns: minmax(0, 1fr); height: auto; }
   .left { height: 70vh; }

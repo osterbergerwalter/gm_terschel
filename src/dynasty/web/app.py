@@ -61,6 +61,14 @@ def create_app(ws: Workspace | None, reload: Callable[[], Workspace] | None = No
         return lookup_client or Client(cache_dir=cache_dir())
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
+    @app.middleware("http")
+    async def revalidate(request, call_next):
+        # Page files change when Abe is updated: make browsers check (ETag) instead of reusing stale copies.
+        response = await call_next(request)
+        if request.url.path == "/" or request.url.path.startswith("/static/"):
+            response.headers["Cache-Control"] = "no-cache"
+        return response
+
     @app.get("/")
     def index():
         return FileResponse(STATIC / "index.html")
