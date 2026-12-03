@@ -275,3 +275,48 @@ def test_offers_offseason(ws_client, monkeypatch):
         assert all("points/game" in p["why"] for p in res["packages"])
     else:
         assert res["note"]
+
+
+# ---------- trade finder: "I need a …" ----------
+
+def test_upgrades_position_and_owner(workspace):
+    res = workspace.find_upgrades("RB")
+    assert res["deals"] and res["note"] is None and len(res["deals"]) <= 8
+    for d in res["deals"]:
+        assert d["target"]["pos"] == "RB"
+        assert d["target"]["team_id"] != 5 and d["partner"] == d["target"]["team_id"]
+        assert d["partner_name"] == workspace.state.teams[d["partner"]].name
+
+
+def test_upgrades_packages_fair_and_mine(workspace):
+    mine = _my_asset_ids(workspace)
+    for mode in ("winnow", "longterm"):
+        for d in workspace.find_upgrades("WR", mode=mode)["deals"]:
+            assert d["package"]["fairness"]["fair"] is True
+            assert all(a["id"] in mine for a in d["package"]["give"])
+
+
+def test_upgrades_sorted(workspace):
+    b = [d["package"]["benefit"] for d in workspace.find_upgrades("RB")["deals"]]
+    assert b == sorted(b, reverse=True)
+
+
+def test_upgrades_bad_input(workspace):
+    with pytest.raises(ValueError):
+        workspace.find_upgrades("K")
+    with pytest.raises(ValueError):
+        workspace.find_upgrades("RB", mode="yolo")
+
+
+def test_upgrades_fast(workspace):
+    t0 = time.time()
+    workspace.find_upgrades("WR")
+    assert time.time() - t0 < 6
+
+
+def test_upgrades_none_note(workspace, monkeypatch):
+    from dynasty import insights
+    monkeypatch.setattr(insights, "WINNOW_GOOD", 1.0)
+    res = workspace.find_upgrades("RB")
+    assert res["deals"] == []
+    assert res["note"] == "No fair upgrade at RB right now."

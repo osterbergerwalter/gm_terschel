@@ -27,6 +27,11 @@ MODES = ("winnow", "longterm")
 OFFER_MAX_PIECES = 3
 OFFER_POOL_BAND = (0.05, 1.10)  # an asset worth outside this share of the target can't be in a fair package
 OFFER_SIMULATED = 20  # closest-to-even fair packages that get a full benefit check
+FINDER_POSITIONS = ("QB", "RB", "WR", "TE")
+FINDER_TARGETS = 12  # most-improving targets scored per search
+FINDER_SIMS = 1_000
+LONGTERM_YOUNGER = 2.0  # years younger that makes a slightly cheaper player an upgrade for a long-term build
+LONGTERM_YOUNGER_VALUE = 0.8
 AGE_CURVES = {"QB": (26, 33), "RB": (23, 26), "WR": (24, 28), "TE": (25, 29), "K": (25, 38)}
 
 
@@ -411,3 +416,60 @@ class Workspace:
         if not packages:
             return {"packages": [], "note": "No fair package from your roster helps you here."}
         return {"packages": packages[:n], "note": None}
+
+    def _upgrade_margin(self, pid: str, pos: str, mode: str, mine: list[str]) -> float | None:
+        """How much `pid` improves the owner at `pos` (the spec's "improves your lineup"), or None."""
+        p = self.state.players[pid]
+        if mode == "winnow":
+            pts = self._rank_pts()
+            ppg = pts.get(pid)
+            if not ppg:
+                return None
+            _, starters = starter_points(self.state, self.my_team, pts)
+            at_pos = [pts.get(s, 0.0) for s in starters if self.state.players[s].pos == pos]
+            worst = min(at_pos) if at_pos else 0.0
+            return ppg - worst if ppg > worst else None
+        value = self.values.get(pid, 0.0)
+        if not value:
+            return None
+        if not mine:
+            return value
+        best = max(mine, key=lambda m: self.values.get(m, 0.0))
+        best_v, best_age = self.values.get(best, 0.0), self.state.players[best].age
+        if value > best_v:
+            return value - best_v
+        if (p.age and best_age and best_age - p.age >= LONGTERM_YOUNGER
+                and value >= LONGTERM_YOUNGER_VALUE * best_v):
+            return value - best_v  # negative: ranks after true value upgrades
+        return None
+
+    def find_upgrades(self, pos: str, mode: str = "winnow", n: int = 8) -> dict:
+        """Up to n deals, across every other team, for a player at `pos` who improves the owner,
+        each paired with its best fair package."""
+        if pos not in FINDER_POSITIONS:
+            raise ValueError(f"Pick one of {', '.join(FINDER_POSITIONS)}.")
+        if mode not in MODES:
+            raise ValueError(f"Unknown mode {mode!r}.")
+        mine = [m for m in self.state.teams[self.my_team].players
+                if m in self.state.players and self.state.players[m].pos == pos]
+        targets = []
+        for rid, team in self.state.teams.items():
+            if rid == self.my_team:
+                continue
+            for pid in team.players:
+                if pid in self.state.players and self.state.players[pid].pos == pos:
+                    margin = self._upgrade_margin(pid, pos, mode, mine)
+                    if margin is not None:
+                        targets.append((margin, pid, rid))
+        targets.sort(key=lambda t: -t[0])
+
+        deals = []
+        for _, pid, rid in targets[:FINDER_TARGETS]:
+            res = self.offers([pid], rid, mode, n=1, sims=FINDER_SIMS)
+            if res["packages"]:
+                deals.append({"target": self._row(pid), "partner": rid,
+                              "partner_name": self.state.teams[rid].name, "package": res["packages"][0]})
+        deals.sort(key=lambda d: -d["package"]["benefit"])
+        if not deals:
+            return {"deals": [], "note": f"No fair upgrade at {pos} right now."}
+        return {"deals": deals[:n], "note": None}
