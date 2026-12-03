@@ -88,5 +88,41 @@ def test_offseason_nulls(ws_client, monkeypatch):
     assert row["ros_ppg"] is None
     prof = ws.profile(row["id"])
     assert prof["schedule"]["sos_rank"] is None
+    assert row["playoff_ppg"] is None and prof["schedule"]["playoff_opponents"] == []
+    assert prof["season"]["playoff_ppg"] is None
     res = ws.evaluate(give=["2029-1-5"], get=[], partner=11, mode="winnow")
     assert res["odds"] is None and res["recommendation"]["verdict"]
+
+
+def test_board_has_playoff_ppg(workspace):
+    r = next(r for r in workspace.board() if r["name"] == "Tony Pollard")
+    assert r["playoff_ppg"] is not None and r["playoff_ppg"] > 0
+
+
+def test_profile_playoff_opponents(workspace):
+    p = workspace.profile(_id(workspace, "Tony Pollard"))
+    ps = workspace.state.playoff_start
+    opps = p["schedule"]["playoff_opponents"]
+    assert [o["week"] for o in opps] == [ps, ps + 1, ps + 2]
+    assert all(o["opp"] is None or isinstance(o["opp"], str) for o in opps)
+    assert p["season"]["playoff_ppg"] is not None
+
+
+def test_profile_usage_pct(workspace):
+    p = workspace.profile(_id(workspace, "Tony Pollard"))
+    u = p["season"]["usage_pct"]
+    assert set(u) == {"snap_share", "carries_pg", "targets_pg"}
+    assert 0 <= u["carries_pg"] <= 100
+
+
+def test_profile_equal_value(workspace):
+    pid = _id(workspace, "Tony Pollard")
+    me = workspace.values[pid]
+    eq = workspace.profile(pid)["equal_value"]
+    assert len(eq["same_pos"]) == 5 and len(eq["other_pos"]) == 5
+    assert all(r["pos"] == "RB" for r in eq["same_pos"])
+    assert all(r["pos"] != "RB" for r in eq["other_pos"])
+    assert pid not in {r["id"] for r in eq["same_pos"] + eq["other_pos"]}
+    gaps = [abs(r["value"] - me) for r in eq["same_pos"]]
+    assert gaps == sorted(gaps) and all(r["value"] > 0 for r in eq["same_pos"])
+    assert {"id", "name", "pos", "team_id", "team_name", "mine", "value"} <= set(eq["same_pos"][0])

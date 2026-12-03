@@ -9,7 +9,8 @@ from dynasty.client import Client
 from dynasty.insights import CalloutContext, callouts, fairness, recommend
 from dynasty.league import SLEEPER, LeagueState, Pick, load_league_state
 from dynasty.lineup import optimal_lineup
-from dynasty.playerstats import games_played, is_dart_throw, physical_percentiles, position_ranks, season_stats
+from dynasty.playerstats import (games_played, is_dart_throw, physical_percentiles, position_ranks, season_stats,
+                                 usage_percentiles)
 from dynasty.projections import (PAST_MAX_AGE, PROJ_URL, STATS_URL, NoProjections, _rows, fit_residual_sd,
                                  last_season_ppg, weekly_projections)
 from dynasty.schedule import bye_weeks, nfl_schedule, points_allowed, sos_rank
@@ -56,6 +57,7 @@ class Workspace:
     sd: dict[str, float] | None = None
     base_odds: dict | None = None
     ros_ppg: dict[str, float | None] = field(default_factory=dict)
+    usage: dict[str, dict] = field(default_factory=dict)
     last_ppg: dict[str, float] = field(default_factory=dict)
     schedule: dict = field(default_factory=dict)
     byes: dict = field(default_factory=dict)
@@ -76,6 +78,7 @@ class Workspace:
         )
         stat_rows = {w: _rows(client, STATS_URL.format(season=state.season, week=w), PAST_MAX_AGE) for w in scored}
         ws.allowed = points_allowed(stat_rows, state)
+        ws.usage = usage_percentiles(ws.stats, state)
         if in_season(state):
             weeks = remaining_weeks(state)
             try:
@@ -115,6 +118,29 @@ class Workspace:
     def _remaining(self) -> list[int]:
         return remaining_weeks(self.state) if self.proj else []
 
+    def _playoff_weeks(self) -> list[int]:
+        return [w for w in self._remaining() if w >= self.state.playoff_start]
+
+    def _playoff_ppg(self, pid: str) -> float | None:
+        games = [self.proj[w][pid] for w in self._playoff_weeks() if self.proj[w].get(pid, 0) > 0]
+        return mean(games) if games else None
+
+    def _row(self, pid: str) -> dict:
+        p, rid = self.state.players[pid], self._owner(pid)
+        return {"id": pid, "name": p.name, "pos": p.pos, "team_id": rid,
+                "team_name": self.state.teams[rid].name if rid else None,
+                "mine": rid == self.my_team, "value": self.values.get(pid, 0.0)}
+
+    def equal_value(self, pid: str, n: int = 5) -> dict[str, list[dict]]:
+        """Rostered players nearest in dynasty value: same position and other positions."""
+        me, pos = self.values.get(pid, 0.0), self.state.players[pid].pos
+        cands = sorted((q for t in self.state.teams.values() for q in t.players
+                        if q != pid and q in self.state.players and self.values.get(q, 0) > 0),
+                       key=lambda q: abs(self.values[q] - me))
+        same = [q for q in cands if self.state.players[q].pos == pos][:n]
+        other = [q for q in cands if self.state.players[q].pos != pos][:n]
+        return {"same_pos": [self._row(q) for q in same], "other_pos": [self._row(q) for q in other]}
+
     # ---------- queries ----------
     def board(self, mode: str = "winnow") -> list[dict]:
         rows = []
@@ -128,6 +154,7 @@ class Workspace:
                     "id": pid, "name": p.name, "pos": p.pos, "nfl_team": p.team,
                     "team_id": rid, "team_name": team.name, "mine": rid == self.my_team,
                     "age": p.age, "ppg": st.ppg if st else None, "ros_ppg": self._ros(pid),
+                    "playoff_ppg": self._playoff_ppg(pid),
                     "value": self.values.get(pid, 0.0), "trend_pct": self._trend_pct(pid),
                     "dart": is_dart_throw(pid, self.state, self.values, self.pct),
                 })
@@ -147,7 +174,7 @@ class Workspace:
         ppg_rank = position_ranks({k: s.ppg for k, s in self.stats.items()}, self.state).get(pid)
         ros_rank = position_ranks({k: self._ros(k) for k in self.stats}, self.state).get(pid) if self.proj else None
         rem = self._remaining()
-        playoff = [w for w in rem if w >= self.state.playoff_start]
+        playoff = self._playoff_weeks()
         h, w = self.pct.get(pid, (None, None))
         m = self.market.get(pid, {})
         return {
@@ -155,6 +182,7 @@ class Workspace:
             "team_id": rid, "team_name": self.state.teams[rid].name if rid else None, "mine": rid == self.my_team,
             "season": {"gp": st.gp, "ppg": st.ppg, "ppg_rank": ppg_rank, "ros_ppg": self._ros(pid), "ros_rank": ros_rank,
                        "snap_share": st.snap_share, "carries_pg": st.carries_pg, "targets_pg": st.targets_pg,
+                       "usage_pct": self.usage.get(pid, {}), "playoff_ppg": self._playoff_ppg(pid),
                        "weekly": [{"week": wk, "actual": a, "proj": pr} for wk, a, pr in st.weekly]},
             "career": {"age": p.age, "years_exp": p.years_exp, "draft_year": m.get("draft_year"),
                        "draft_round": m.get("draft_round"), "value": self.values.get(pid, 0.0),
@@ -165,7 +193,9 @@ class Workspace:
                 "sos_rank": sos_rank(p.team, p.pos, rem, self.schedule, self.allowed) if rem and p.team else None,
                 "playoff_sos_rank": sos_rank(p.team, p.pos, playoff, self.schedule, self.allowed) if playoff and p.team else None,
                 "byes": [b for b in self.byes.get(p.team, []) if b in rem],
+                "playoff_opponents": [{"week": wk, "opp": self.schedule.get(p.team, {}).get(wk)} for wk in playoff],
             },
+            "equal_value": self.equal_value(pid),
         }
 
     def picks(self, roster_id: int) -> list[dict]:
@@ -262,6 +292,10 @@ class Workspace:
             injury={p: self.state.players[p].injury for p in players_in + players_out},
             value=self.values, trend={p: self._trend_pct(p) for p in players_in + players_out},
             partner_weak_positions=self._weak_positions(partner),
+            playoff_sos={p: sos_rank(self.state.players[p].team, self.state.players[p].pos, self._playoff_weeks(),
+                                     self.schedule, self.allowed) if self._playoff_weeks() else None
+                         for p in players_in},
+            playoff_weeks=self._playoff_weeks(),
         )
         return {
             "give": [{"id": a if isinstance(a, str) else pick_id(a), "label": self._label(a), "value": self._asset_value(a)} for a in g],

@@ -117,3 +117,14 @@ def test_overpay_and_useless_is_pass_not_counter():
 def test_longterm_lopsided_but_old_is_pass():
     r = recommend(fairness(3000, 5000), "longterm", None, 2000, 5.0, [("Your 2029 2nd", 1500.0)])
     assert r.verdict == "pass"
+
+
+def test_playoff_callout_fires():
+    out = callouts(ctx(playoff_sos={"in1": 3}, playoff_weeks=[15, 16, 17]))
+    texts = [c.text for c in out if c.kind == "schedule"]
+    assert any("playoff" in t and "15–17" in t and "3 of 32" in t for t in texts)
+
+
+def test_playoff_callout_quiet_when_easy():
+    out = callouts(ctx(playoff_sos={"in1": 25}, playoff_weeks=[15, 16, 17]))
+    assert not any("playoff" in c.text for c in out)

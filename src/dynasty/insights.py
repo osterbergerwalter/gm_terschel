@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 FAIR_BAND = 0.10
 WINNOW_GOOD = 0.01      # +1.0 percentage point of title odds
@@ -104,6 +104,8 @@ class CalloutContext:
     value: dict[str, float]
     trend: dict[str, float]
     partner_weak_positions: list[str]
+    playoff_sos: dict[str, int | None] = field(default_factory=dict)
+    playoff_weeks: list[int] = field(default_factory=list)
 
 
 def callouts(c: CalloutContext) -> list[Callout]:
@@ -115,6 +117,11 @@ def callouts(c: CalloutContext) -> list[Callout]:
         rank = c.sos.get(pid)
         if rank is not None and rank <= TOUGH_SOS_RANK:
             out.append(Callout("schedule", f"Tough schedule: {name(pid)}'s remaining opponents rank {rank} of 32 "
+                                           f"against {c.player_pos.get(pid, '')}s (1 = hardest)."))
+        po_rank = c.playoff_sos.get(pid)
+        if po_rank is not None and po_rank <= TOUGH_SOS_RANK and c.playoff_weeks:
+            out.append(Callout("schedule", f"Tough playoff schedule: {name(pid)}'s opponents in weeks "
+                                           f"{c.playoff_weeks[0]}–{c.playoff_weeks[-1]} rank {po_rank} of 32 "
                                            f"against {c.player_pos.get(pid, '')}s (1 = hardest)."))
         their_byes = set(c.byes.get(c.player_team.get(pid, ""), [])) & remaining
         clash = sorted({w for s, ws in c.my_starter_byes.items() if s != pid for w in ws} & their_byes)
