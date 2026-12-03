@@ -59,6 +59,12 @@ Options: `--port 9000`, `--no-open` (don't open a browser tab), `--refresh`.
 - **PO/g** is the projected points per game in your fantasy playoff weeks
   (blank out of season).
 - Click a column header to sort. Your own players have a coloured edge.
+- **Position ranks** sit next to PPG, ROS/g and Value (RB3 = the 3rd best RB
+  in the NFL by that number).
+- **Colours**: PPG, ROS/g, PO/g and Value are shaded from green (top fifth of
+  rostered players at that position) to red (bottom fifth).
+- **Definitions**: hover, focus or tap any dotted-underlined label (PPG,
+  ROS/g, PO/g, Value, 30d, dart, percentiles, schedule) to see what it means.
 
 ### Look closer (profile drawer)
 
@@ -69,11 +75,12 @@ Click a player's name to see:
   weekly actual-vs-projected chart. Snap share, carries and targets also show
   a percentile against rostered players at the same position with 3 or more
   games.
-- Schedule: rest-of-year and playoff-weeks difficulty (1 = hardest of 32), and
+- Schedule: rest-of-year and playoff-weeks difficulty (1 = hardest of 32,
+  shaded red for hard and green for easy), and
   the bye week if it's still ahead, plus his opponents in your playoff weeks.
 - Equal value: the 5 rostered players closest in dynasty value at his
   position, and the 5 closest at other positions, each with + get or + give.
-- Career outlook: dynasty value, 30-day trend, and where the player sits on
+- Career outlook: dynasty value and positional rank, 30-day trend, and where the player sits on
   his position's age curve.
 - Physical profile: height and weight percentiles at his position.
 - Injury history: games played in each of the last 3 seasons and current
@@ -82,8 +89,9 @@ Click a player's name to see:
 ### Build a trade (right: trade panel)
 
 1. Click **+ get** on another team's player, or pick a partner under
-   **Trading with**. Click **+ give** on your own players. Add picks from the
-   two dropdowns. Remove anything with ✕.
+   **Trading with**. Click **+ give** on your own players. Once a partner is
+   picked, **+ add their player** lists their roster, most valuable first.
+   Add picks from the pick dropdowns. Remove anything with ✕.
 2. The panel updates about a second after each change:
    - **Recommendation**, decided in this order:
      - **Pass**: the deal doesn't help you. In Win-now that means less than

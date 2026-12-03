@@ -155,8 +155,17 @@ class Workspace:
         return {"same_pos": [self._row(q) for q in same], "other_pos": [self._row(q) for q in other]}
 
     # ---------- queries ----------
+    def _ranks(self) -> dict[str, dict[str, int]]:
+        """Position ranks (1 = best) for points per game, rest-of-season projection and dynasty value."""
+        return {
+            "ppg": position_ranks({k: s.ppg for k, s in self.stats.items()}, self.state),
+            "ros": position_ranks({k: self._ros(k) for k in self.stats}, self.state) if self.proj else {},
+            "value": position_ranks({k: v for k, v in self.values.items() if v > 0}, self.state),
+        }
+
     def board(self, mode: str = "winnow") -> list[dict]:
         rows = []
+        ranks = self._ranks()
         for rid, team in self.state.teams.items():
             for pid in team.players:
                 p = self.state.players.get(pid)
@@ -170,6 +179,8 @@ class Workspace:
                     "playoff_ppg": self._playoff_ppg(pid),
                     "value": self.values.get(pid, 0.0), "trend_pct": self._trend_pct(pid),
                     "dart": is_dart_throw(pid, self.state, self.values, self.pct),
+                    "ppg_rank": ranks["ppg"].get(pid), "ros_rank": ranks["ros"].get(pid),
+                    "value_rank": ranks["value"].get(pid),
                 })
         if mode == "longterm":
             rows.sort(key=lambda r: -r["value"])
@@ -184,8 +195,8 @@ class Workspace:
         p = self.state.players[pid]
         st = self.stats[pid]
         rid = self._owner(pid)
-        ppg_rank = position_ranks({k: s.ppg for k, s in self.stats.items()}, self.state).get(pid)
-        ros_rank = position_ranks({k: self._ros(k) for k in self.stats}, self.state).get(pid) if self.proj else None
+        ranks = self._ranks()
+        ppg_rank, ros_rank = ranks["ppg"].get(pid), ranks["ros"].get(pid)
         rem = self._remaining()
         playoff = self._playoff_weeks()
         h, w = self.pct.get(pid, (None, None))
@@ -199,7 +210,7 @@ class Workspace:
                        "weekly": [{"week": wk, "actual": a, "proj": pr} for wk, a, pr in st.weekly]},
             "career": {"age": p.age, "years_exp": p.years_exp, "draft_year": m.get("draft_year"),
                        "draft_round": m.get("draft_round"), "value": self.values.get(pid, 0.0),
-                       "trend_pct": self._trend_pct(pid), "peak": AGE_CURVES.get(p.pos)},
+                       "value_rank": ranks["value"].get(pid), "trend_pct": self._trend_pct(pid), "peak": AGE_CURVES.get(p.pos)},
             "physical": {"height": p.height, "weight": p.weight, "height_pct": h, "weight_pct": w},
             "injury": {"status": p.injury, "body_part": p.injury_part, "games": self.history.get(pid, {})},
             "schedule": {

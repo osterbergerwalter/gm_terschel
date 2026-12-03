@@ -18,6 +18,44 @@ const POS_GROUPS = { FLEX: ["RB", "WR", "TE"], SFLEX: ["QB", "RB", "WR", "TE"] }
 const ord = (n) => { const r = Math.round(n), t = r % 100; return r + (t >= 11 && t <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" }[r % 10] || "th")); };
 const pct = (v, d = 1) => (v === null || v === undefined ? "—" : (v * 100).toFixed(d) + "%");
 
+// What each derived number means. Shown on hover, focus or tap wherever it appears.
+const DEFS = {
+  ppg: "Points per game this season, in your league's scoring.",
+  ros: "Rest-of-season projection: Sleeper's projected points per game for the weeks left, in your league's scoring.",
+  po: "Projected points per game in your fantasy playoff weeks.",
+  value: "Dynasty trade value from FantasyCalc for this league's format. Higher is worth more in a trade.",
+  trend: "Change in dynasty value over the last 30 days.",
+  rank: "Position rank among every NFL player at the position: RB3 is the 3rd best RB by that number.",
+  pct: "Percentile within the position, among players with 3+ games: 90th means higher than 90% of them.",
+  snap: "Share of his team's offensive snaps he played.",
+  sos: "Schedule rank: how many points his remaining opponents allow to his position, against every NFL team's schedule. 1 = hardest of 32, 32 = easiest.",
+  posos: "Same schedule rank, for your fantasy playoff weeks only. 1 = hardest of 32.",
+  peak: "Ages when players at this position usually score the most.",
+  dart: "Dart throw: 24 or younger, valued at or below the median for his position, and in the top 40% at his position for height or weight. A cheap bet on upside.",
+  colors: "Green is better, red is worse, compared with rostered players at the same position.",
+};
+const def = (key, label) => `<span class="def" tabindex="0" data-def="${key}">${label}</span>`;
+
+// Rostered players' numbers by position, so a number can be colored by where it stands.
+function buildDist() {
+  S.dist = {};
+  for (const k of ["ppg", "ros_ppg", "playoff_ppg", "value"]) {
+    S.dist[k] = {};
+    for (const p of S.board) if (p[k] !== null && p[k] !== undefined) (S.dist[k][p.pos] ||= []).push(p[k]);
+    for (const arr of Object.values(S.dist[k])) arr.sort((a, b) => a - b);
+  }
+}
+// Share (0–1) of rostered players at the position this number beats.
+function standing(key, pos, v) {
+  const arr = S.dist?.[key]?.[pos];
+  if (!arr || arr.length < 5 || v === null || v === undefined) return null;
+  const below = arr.filter((x) => x < v).length, eq = arr.filter((x) => x === v).length;
+  return (below + eq / 2) / arr.length;
+}
+// Five color tiers from green (top fifth) to red (bottom fifth); "" when unknown.
+const heat = (s) => (s === null || s === undefined || isNaN(s) ? "" : "heat h" + (5 - Math.min(4, Math.floor(s * 5))));
+const rk = (pos, r) => (r ? ` <small class="rk">${esc(pos)}${r}</small>` : "");
+
 async function api(path, opts) {
   const r = await fetch(path, opts);
   const body = await r.json().catch(() => ({}));
@@ -29,6 +67,8 @@ async function api(path, opts) {
 async function loadBoard() {
   S.board = await api(`/api/board?mode=${S.mode}`);
   for (const p of S.board) S.labels[p.id] = p.name;
+  buildDist();
+  fillTheirPlayers();
   renderBoard();
 }
 
@@ -61,9 +101,12 @@ function renderBoard() {
     const btn = inTrade.has(p.id) ? `<span class="muted">in trade</span>`
       : p.mine ? `<button class="give" data-give="${p.id}">+ give</button>` : `<button data-get="${p.id}" data-team="${p.team_id}">+ get</button>`;
     return `<tr class="${p.mine ? "mine" : ""}">
-      <td class="name" data-open="${esc(p.id)}">${head(p.id)}${esc(p.name)}${p.dart ? '<span class="tag">dart</span>' : ""}</td>
+      <td class="name" data-open="${esc(p.id)}">${head(p.id)}${esc(p.name)}${p.dart ? `<span class="tag" data-def="dart">dart</span>` : ""}</td>
       <td>${esc(p.pos)}</td><td>${esc(p.team_name)}</td><td class="num">${num(p.age, 0)}</td>
-      <td class="num">${num(p.ppg)}</td><td class="num">${num(p.ros_ppg)}</td><td class="num">${num(p.playoff_ppg)}</td><td class="num">${int(p.value)}</td>
+      <td class="num ${heat(standing("ppg", p.pos, p.ppg))}">${num(p.ppg)}${rk(p.pos, p.ppg_rank)}</td>
+      <td class="num ${heat(standing("ros_ppg", p.pos, p.ros_ppg))}">${num(p.ros_ppg)}${rk(p.pos, p.ros_rank)}</td>
+      <td class="num ${heat(standing("playoff_ppg", p.pos, p.playoff_ppg))}">${num(p.playoff_ppg)}</td>
+      <td class="num ${heat(standing("value", p.pos, p.value))}">${int(p.value)}${rk(p.pos, p.value_rank)}</td>
       <td class="num">${t}</td><td>${btn}</td></tr>`;
   }).join("");
   document.querySelectorAll("#board th").forEach((th) => th.classList.toggle("sorted", th.dataset.k === S.sortKey));
@@ -80,13 +123,16 @@ async function openPlayer(pid) {
   const ht = ph.height ? `${Math.floor(ph.height / 12)}'${ph.height % 12}"` : "—";
   const games = Object.entries(inj.games).sort((a, b) => b[0] - a[0]).map(([y, g]) => `<span>${y}</span><span>${g} of 17 games</span>`).join("");
   const up = s.usage_pct || {};
-  const withPct = (txt, v) => v === null || v === undefined ? txt : `${txt} <span class="muted">· ${ord(v)} pct</span>`;
+  const withPct = (txt, v) => v === null || v === undefined ? txt : `${txt} <span class="${heat(v / 100)}">· ${ord(v)} ${def("pct", "pct")}</span>`;
+  const st = (key, v) => heat(standing(key, p.pos, v));
+  // 1 = hardest of 32, so a higher rank is a friendlier schedule.
+  const sosCell = (r) => (r === null || r === undefined ? "unavailable" : `<span class="${heat((r - 1) / 31)}">${r} of 32</span>`);
   const po = sch.playoff_opponents || [];
   const poText = po.length ? po.map((o) => `W${o.week} ${o.opp ? esc(o.opp) : "BYE"}`).join(" · ") : "unavailable";
   const eqItem = (r) => `<li><span class="who" data-open="${esc(r.id)}">${head(r.id)}${esc(r.name)} <span class="muted">${esc(r.pos)} · ${esc(r.team_name)}</span></span>
       <span class="num">${int(r.value)}</span>${r.mine ? `<button class="give" data-give="${esc(r.id)}">+ give</button>` : `<button data-get="${esc(r.id)}" data-team="${esc(r.team_id)}">+ get</button>`}</li>`;
   const ev = p.equal_value || { same_pos: [], other_pos: [] };
-  const rank = (r) => (r ? ` <span class="muted">(${p.pos}${r})</span>` : "");
+  const rank = (r) => rk(p.pos, r);
   const action = p.mine ? `<button class="give" data-give="${esc(p.id)}">+ give</button>`
     : `<button data-get="${esc(p.id)}" data-team="${esc(p.team_id)}">+ get</button>
        <button class="ghost" data-offers="${esc(p.id)}" data-team="${esc(p.team_id)}" title="Add him to the trade and let Abe build fair offers">Find offers</button>`;
@@ -98,23 +144,23 @@ async function openPlayer(pid) {
     <div style="margin-top:8px">${action}</div></div></div>
     <h4>This season</h4>
     <div class="kv">
-      <span>Points per game (your scoring)</span><span>${num(s.ppg)}${rank(s.ppg_rank)}</span>
-      <span>Rest-of-season projection</span><span>${s.ros_ppg === null ? "unavailable" : num(s.ros_ppg) + "/g"}${rank(s.ros_rank)}</span>
+      <span>${def("ppg", "Points per game")} (your scoring)</span><span><span class="${st("ppg", s.ppg)}">${num(s.ppg)}</span>${rank(s.ppg_rank)}</span>
+      <span>${def("ros", "Rest-of-season projection")}</span><span>${s.ros_ppg === null ? "unavailable" : `<span class="${st("ros_ppg", s.ros_ppg)}">${num(s.ros_ppg)}/g</span>`}${rank(s.ros_rank)}</span>
       <span>Games played</span><span>${s.gp}</span>
-      <span>Playoff weeks projection</span><span>${s.playoff_ppg === null || s.playoff_ppg === undefined ? "unavailable" : num(s.playoff_ppg) + "/g"}</span>
-      <span>Snap share</span><span>${withPct(pct(s.snap_share, 0), up.snap_share)}</span>
+      <span>${def("po", "Playoff weeks projection")}</span><span>${s.playoff_ppg === null || s.playoff_ppg === undefined ? "unavailable" : `<span class="${st("playoff_ppg", s.playoff_ppg)}">${num(s.playoff_ppg)}/g</span>`}</span>
+      <span>${def("snap", "Snap share")}</span><span>${withPct(pct(s.snap_share, 0), up.snap_share)}</span>
       <span>Carries per game</span><span>${withPct(num(s.carries_pg), up.carries_pg)}</span>
       <span>Targets per game</span><span>${withPct(num(s.targets_pg), up.targets_pg)}</span>
-      <span>Schedule rest of year (1 = hardest of 32)</span><span>${sch.sos_rank ?? "unavailable"}</span>
-      <span>Playoff weeks schedule</span><span>${sch.playoff_sos_rank ?? "unavailable"}</span>
+      <span>${def("sos", "Schedule rest of year")}</span><span>${sosCell(sch.sos_rank)}</span>
+      <span>${def("posos", "Playoff weeks schedule")}</span><span>${sosCell(sch.playoff_sos_rank)}</span>
       <span>Playoff opponents</span><span>${poText}</span>
       ${sch.byes.length ? `<span>Bye still ahead</span><span>week ${sch.byes.join(", ")}</span>` : ""}
     </div>
     <div class="chart"><canvas id="ch-weekly"></canvas></div>
     <h4>Career outlook</h4>
     <div class="kv">
-      <span>Dynasty value</span><span>${int(c.value)} ${c.trend_pct ? `<span class="${c.trend_pct > 0 ? "up" : "down"}">${c.trend_pct > 0 ? "▲" : "▼"}${Math.abs(c.trend_pct * 100).toFixed(0)}% (30d)</span>` : ""}</span>
-      ${c.peak ? `<span>Typical ${p.pos} peak</span><span>ages ${c.peak[0]}–${c.peak[1]}</span>` : ""}
+      <span>${def("value", "Dynasty value")}</span><span><span class="${st("value", c.value)}">${int(c.value)}</span>${rank(c.value_rank)} ${c.trend_pct ? `<span class="${c.trend_pct > 0 ? "up" : "down"}">${c.trend_pct > 0 ? "▲" : "▼"}${Math.abs(c.trend_pct * 100).toFixed(0)}% (${def("trend", "30d")})</span>` : ""}</span>
+      ${c.peak ? `<span>${def("peak", `Typical ${p.pos} peak`)}</span><span>ages ${c.peak[0]}–${c.peak[1]}</span>` : ""}
     </div>
     <div class="chart"><canvas id="ch-age"></canvas></div>
     <h4>Equal value · ${esc(p.pos)}</h4>
@@ -182,6 +228,16 @@ async function setPartner(id) {
   for (const pk of S.theirPicks) S.labels[pk.id] = pk.label;
   fillPickSelect($("#add-their-pick"), S.theirPicks, "+ add their pick");
   $("#add-their-pick").disabled = !S.partner;
+  fillTheirPlayers();
+}
+
+// Partner's roster, most valuable first. Uses the board, so it refills when the board reloads.
+function fillTheirPlayers() {
+  const sel = $("#add-their-player");
+  const roster = S.partner ? S.board.filter((p) => p.team_id === S.partner).sort((a, b) => b.value - a.value) : [];
+  sel.innerHTML = '<option value="">+ add their player</option>' +
+    roster.map((p) => `<option value="${esc(p.id)}">${esc(p.name)} · ${esc(p.pos)} · ${int(p.value)}</option>`).join("");
+  sel.disabled = !roster.length;
 }
 
 function fillPickSelect(sel, picks, placeholder) {
@@ -417,6 +473,32 @@ document.addEventListener("click", (e) => {
     renderBoard();
   }
 });
+// ---------- definitions tooltip ----------
+// Hover or keyboard focus shows it; a tap toggles it (touch screens have no hover).
+function showTip(el) {
+  const text = DEFS[el.dataset.def];
+  if (!text) return;
+  const tip = $("#tip");
+  tip.textContent = text;
+  tip.hidden = false;
+  tip.dataset.for = el.dataset.def;
+  const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+  const left = Math.max(8, Math.min(r.left + r.width / 2 - w / 2, innerWidth - w - 8));
+  const top = r.bottom + 6 + h > innerHeight ? r.top - h - 6 : r.bottom + 6;
+  tip.style.left = `${left}px`; tip.style.top = `${top}px`;
+}
+const hideTip = () => { $("#tip").hidden = true; };
+document.addEventListener("mouseover", (e) => { const d = e.target.closest("[data-def]"); if (d) showTip(d); });
+document.addEventListener("mouseout", (e) => { if (e.target.closest("[data-def]")) hideTip(); });
+document.addEventListener("focusin", (e) => { const d = e.target.closest("[data-def]"); if (d) showTip(d); });
+document.addEventListener("focusout", hideTip);
+document.addEventListener("click", (e) => {
+  const d = e.target.closest("[data-def]");
+  if (!d) hideTip();
+  else if ($("#tip").hidden || $("#tip").dataset.for !== d.dataset.def) showTip(d);
+}, true);
+document.addEventListener("scroll", hideTip, true);
+
 ["#q", "#f-team", "#f-age", "#f-dart", "#f-mine"].forEach((s) => $(s).addEventListener("input", renderBoard));
 $("#drawer-close").addEventListener("click", () => { $("#drawer").hidden = true; });
 $("#partner").addEventListener("change", async (e) => {
@@ -428,6 +510,11 @@ $("#find-offers").addEventListener("click", findOffers);
 $("#find-need").addEventListener("click", findDeals);
 $("#need-pos").addEventListener("change", clearDeals);
 $("#add-my-pick").addEventListener("change", (e) => { if (e.target.value) addGive(e.target.value); e.target.value = ""; });
+$("#add-their-player").addEventListener("change", (e) => {
+  const pid = e.target.value;
+  e.target.value = "";
+  if (pid && S.partner) addGet(pid, S.partner).catch((err) => alert(err.message));
+});
 $("#add-their-pick").addEventListener("change", (e) => {
   if (e.target.value && !S.get.includes(e.target.value)) S.get.push(e.target.value);
   e.target.value = "";

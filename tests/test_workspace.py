@@ -383,3 +383,18 @@ def test_upgrades_follow_the_improves_rule(workspace):
         for d in workspace.find_upgrades(pos, mode="longterm")["deals"]:
             v, age = workspace.values[d["target"]["id"]], workspace.state.players[d["target"]["id"]].age
             assert v > bv or (ba - age >= 2 and v >= 0.8 * bv)
+
+
+def test_board_has_position_ranks(workspace):
+    rows = workspace.board()
+    for key, stat in (("ppg_rank", "ppg"), ("ros_rank", "ros_ppg"), ("value_rank", "value")):
+        for pos in ("QB", "RB", "WR", "TE"):
+            ranked = sorted((r for r in rows if r["pos"] == pos and r[key] is not None), key=lambda r: r[key])
+            assert ranked, (key, pos)
+            assert ranked[0][key] == 1
+            vals = [r[stat] for r in ranked]
+            assert vals == sorted(vals, reverse=True), (key, pos)
+    p = workspace.profile(_id(workspace, "Tony Pollard"))
+    row = next(r for r in rows if r["name"] == "Tony Pollard")
+    assert p["career"]["value_rank"] == row["value_rank"]
+    assert p["season"]["ppg_rank"] == row["ppg_rank"] and p["season"]["ros_rank"] == row["ros_rank"]
