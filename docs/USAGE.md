@@ -129,9 +129,10 @@ says so instead of padding the list.
   fair package. **Load** sets the partner and both sides.
 
 An offer tagged **fills their need** gives the other team a position they're
-thin at, which makes it easier to accept. Title odds in the "I need a …"
-list come from a quicker simulation, so they can differ from the full
-evaluation by a point or so.
+thin at, which makes it easier to accept. The numbers in both lists are
+the ones the trade panel shows when you load the deal. In Win-now during the
+season, Abe simulates only the 20 fair packages closest to even for each
+player, and says so when none of those help.
 
 ### Find trade partners (League map tab)
 

@@ -338,6 +338,7 @@ function clearDeals() {
 async function findDeals() {
   const pos = $("#need-pos").value, mode = S.mode, seq = ++S.dealSeq;
   const box = $("#deals"), btn = $("#find-need");
+  // A search the page stops waiting for still finishes on the server; fine for one local user.
   box.hidden = false;
   box.innerHTML = `<p class="muted">Looking around the league for a ${esc(pos)}…</p>`;
   btn.disabled = true;
@@ -370,6 +371,8 @@ function renderDeals(r, pos) {
 async function loadDeal(i) {
   const d = S.deals[i];
   if (!d) return;
+  const same = S.partner === d.partner && S.get.length === 1 && S.get[0] === d.target.id;
+  if ((S.give.length || S.get.length) && !same && !confirm(`Replace your current trade with this one for ${d.target.name}?`)) return;
   if (S.partner !== d.partner) await setPartner(d.partner);
   S.labels[d.target.id] = d.target.name;
   for (const a of d.package.give) S.labels[a.id] = a.label;
@@ -382,11 +385,12 @@ async function loadDeal(i) {
 document.addEventListener("click", (e) => {
   const t = e.target.closest("[data-open],[data-get],[data-give],[data-remove],[data-mode],[data-pos],[data-offers],[data-offers-close],[data-load],[data-load-deal],[data-deals-close],th[data-k]");
   if (!t) return;
-  if (t.dataset.loadDeal !== undefined) loadDeal(Number(t.dataset.loadDeal));
+  const fail = (err) => alert(err.message);
+  if (t.dataset.loadDeal !== undefined) loadDeal(Number(t.dataset.loadDeal)).catch(fail);
   else if (t.hasAttribute("data-deals-close")) clearDeals();
   else if (t.dataset.offers) {
     const pid = t.dataset.offers, team = Number(t.dataset.team);
-    addGet(pid, team).then(() => { if (S.partner === team && S.get.includes(pid)) findOffers(); });
+    addGet(pid, team).then(() => { if (S.partner === team && S.get.includes(pid)) findOffers(); }).catch(fail);
   } else if (t.hasAttribute("data-offers-close")) clearOffers();
   else if (t.dataset.load !== undefined) loadOffer(Number(t.dataset.load));
   else if (t.dataset.open) openPlayer(t.dataset.open);

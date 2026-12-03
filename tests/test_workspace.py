@@ -213,9 +213,18 @@ def test_offers_ranked_by_benefit(workspace):
 def test_offers_none_helpful_says_so(workspace, monkeypatch):
     from dynasty import insights
     monkeypatch.setattr(insights, "WINNOW_GOOD", 1.0)
+    # Every fair package for the top player was checked, so "no package" is true.
     res = workspace.offers([_offer_target(workspace)], 11)
     assert res["packages"] == []
     assert res["note"] == "No fair package from your roster helps you here."
+    # A cheaper player has more fair packages than Win-now simulates, and the note says only those were checked.
+    pick_value = next(p["value"] for p in workspace.picks(5) if p["label"] == "2029 1st")
+    res = workspace.offers([_partner_player(workspace, pick_value)], 11)
+    assert res["packages"] == []
+    assert res["note"] == "None of the 20 fair packages closest to even helps you."
+    monkeypatch.setattr(insights, "LONGTERM_MAX_AGE_GAIN", -100.0)
+    lt = workspace.offers([_offer_target(workspace)], 11, mode="longterm")
+    assert lt["packages"] == [] and lt["note"] == "No fair package from your roster helps you here."
 
 
 def test_offers_nothing_fits(workspace):
@@ -297,8 +306,9 @@ def test_upgrades_packages_fair_and_mine(workspace):
 
 
 def test_upgrades_sorted(workspace):
-    b = [d["package"]["benefit"] for d in workspace.find_upgrades("RB")["deals"]]
-    assert b == sorted(b, reverse=True)
+    for mode in ("winnow", "longterm"):
+        b = [d["package"]["benefit"] for d in workspace.find_upgrades("RB", mode=mode)["deals"]]
+        assert b and b == sorted(b, reverse=True)
 
 
 def test_upgrades_bad_input(workspace):
@@ -320,3 +330,56 @@ def test_upgrades_none_note(workspace, monkeypatch):
     res = workspace.find_upgrades("RB")
     assert res["deals"] == []
     assert res["note"] == "No fair upgrade at RB right now."
+
+
+def test_offers_longterm_checks_every_fair_package(workspace):
+    # Kirk Cousins' fair packages that help a long-term build are not among the 20 closest to even.
+    pid = _id(workspace, "Kirk Cousins")
+    res = workspace.offers([pid], workspace._owner(pid), mode="longterm")
+    assert res["packages"] and res["note"] is None
+
+
+def test_offers_rejects_duplicates(workspace):
+    target = _offer_target(workspace)
+    with pytest.raises(ValueError, match="twice"):
+        workspace.offers([target, target], 11)
+
+
+def test_loaded_offers_match_evaluation(workspace):
+    """What the finder shows is what the trade panel says once the package is loaded."""
+    target = _offer_target(workspace)
+    for mode in ("winnow", "longterm"):
+        for pkg in workspace.offers([target], 11, mode=mode)["packages"]:
+            ev = workspace.evaluate([a["id"] for a in pkg["give"]], [target], 11, mode=mode)
+            assert ev["recommendation"]["verdict"] == "propose"
+            if mode == "longterm":
+                assert ev["value_delta"] == pytest.approx(pkg["benefit"])
+            else:
+                me = ev["odds"]["me"]
+                assert me["after"]["title"] - me["before"]["title"] == pytest.approx(pkg["benefit"])
+
+
+def test_upgrades_match_evaluation(workspace):
+    for pos in ("RB", "WR"):
+        for d in workspace.find_upgrades(pos)["deals"]:
+            ev = workspace.evaluate([a["id"] for a in d["package"]["give"]], [d["target"]["id"]], d["partner"])
+            assert ev["recommendation"]["verdict"] == "propose"
+            me = ev["odds"]["me"]
+            assert me["after"]["title"] - me["before"]["title"] == pytest.approx(d["package"]["benefit"])
+
+
+def test_upgrades_follow_the_improves_rule(workspace):
+    from dynasty.workspace import starter_points
+    pts = workspace._rank_pts()
+    _, starters = starter_points(workspace.state, 5, pts)
+    for pos in ("RB", "TE"):
+        worst = min(pts.get(s, 0.0) for s in starters if workspace.state.players[s].pos == pos)
+        for d in workspace.find_upgrades(pos)["deals"]:
+            assert pts[d["target"]["id"]] > worst
+        mine = [p for p in workspace.state.teams[5].players
+                if p in workspace.state.players and workspace.state.players[p].pos == pos]
+        best = max(mine, key=lambda p: workspace.values.get(p, 0))
+        bv, ba = workspace.values.get(best, 0), workspace.state.players[best].age
+        for d in workspace.find_upgrades(pos, mode="longterm")["deals"]:
+            v, age = workspace.values[d["target"]["id"]], workspace.state.players[d["target"]["id"]].age
+            assert v > bv or (ba - age >= 2 and v >= 0.8 * bv)
