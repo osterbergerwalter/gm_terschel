@@ -70,3 +70,19 @@ def values():
     from dynasty.values import FANTASYCALC_URL, load_values
 
     return load_values(FakeClient({FANTASYCALC_URL: load("fantasycalc.json")}))
+
+
+@pytest.fixture
+def ws_client():
+    from dynasty.values import FANTASYCALC_URL
+
+    routes = league_routes() | proj_routes()
+    routes[FANTASYCALC_URL] = load("fantasycalc.json")
+    return FakeClient(routes)
+
+
+@pytest.fixture
+def workspace(ws_client):
+    from dynasty.workspace import Workspace
+
+    return Workspace.load(LEAGUE_ID, 5, ws_client)

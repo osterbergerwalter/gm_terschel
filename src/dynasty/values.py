@@ -49,3 +49,18 @@ def roster_value(team_id: int, state: LeagueState, values: dict[str, float]) -> 
     players = sum(values.get(pid, 0.0) for pid in state.teams[team_id].players)
     picks = sum(pick_value(pk, values, state)[0] for pk in state.picks[team_id])
     return players + picks
+
+
+def load_market(client: Client) -> dict[str, dict]:
+    """Sleeper id -> {"trend30", "draft_year", "draft_round"} from the FantasyCalc response."""
+    data = client.get_json(FANTASYCALC_URL)
+    out: dict[str, dict] = {}
+    for x in data:
+        p = x.get("player") or {}
+        sid = p.get("sleeperId")
+        if not sid or p.get("position") == "PICK":
+            continue
+        draft = p.get("maybeDraftInfo") or {}
+        out[str(sid)] = {"trend30": float(x.get("trend30Day") or 0),
+                         "draft_year": draft.get("year"), "draft_round": draft.get("round")}
+    return out
