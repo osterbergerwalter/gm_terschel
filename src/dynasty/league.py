@@ -1,0 +1,149 @@
+"""League state loaded from the Sleeper API."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+from dynasty.client import Client, DataError
+
+SLEEPER = "https://api.sleeper.app/v1"
+PICK_YEARS_AHEAD = 3
+
+
+@dataclass(frozen=True)
+class Player:
+    id: str
+    name: str
+    pos: str
+    team: str | None
+    age: float | None
+    injury: str | None
+
+
+@dataclass
+class Team:
+    roster_id: int
+    name: str
+    owner: str
+    division: int
+    players: list[str]
+    taxi: set[str] = field(default_factory=set)
+    reserve: set[str] = field(default_factory=set)
+    wins: float = 0.0
+    losses: int = 0
+    pf: float = 0.0
+
+
+@dataclass(frozen=True)
+class Pick:
+    season: int
+    round: int
+    original_roster_id: int
+
+
+@dataclass
+class LeagueState:
+    league_id: str
+    season: int
+    current_week: int
+    last_scored_week: int
+    playoff_start: int
+    slots: list[str]
+    scoring: dict[str, float]
+    teams: dict[int, Team]
+    players: dict[str, Player]
+    picks: dict[int, list[Pick]]
+    schedule: dict[int, list[tuple[int, int]]]
+
+    @property
+    def regular_season_end(self) -> int:
+        return self.playoff_start - 1
+
+
+def _require(data, keys, url):
+    if not isinstance(data, dict) or any(k not in data for k in keys):
+        raise DataError(f"{url}: unexpected response shape (missing one of {keys})")
+    return data
+
+
+def _player(pid: str, raw: dict) -> Player:
+    name = raw.get("full_name") or f"{raw.get('first_name', '')} {raw.get('last_name', '')}".strip()
+    age = raw.get("age")
+    return Player(
+        id=pid,
+        name=name or pid,
+        pos=raw.get("position") or "",
+        team=raw.get("team"),
+        age=float(age) if age is not None else None,
+        injury=raw.get("injury_status"),
+    )
+
+
+def load_league_state(league_id: str, client: Client) -> LeagueState:
+    base = f"{SLEEPER}/league/{league_id}"
+    league = _require(client.get_json(base), ["season", "settings", "roster_positions", "scoring_settings"], base)
+    rosters = client.get_json(f"{base}/rosters")
+    users = {u["user_id"]: u for u in client.get_json(f"{base}/users")}
+    traded = client.get_json(f"{base}/traded_picks")
+    nfl_state = _require(client.get_json(f"{SLEEPER}/state/nfl"), ["week", "season"], f"{SLEEPER}/state/nfl")
+    raw_players = client.get_json(f"{SLEEPER}/players/nfl", max_age_s=86400)
+
+    settings = league["settings"]
+    season = int(league["season"])
+    playoff_start = int(settings["playoff_week_start"])
+    last_scored = int(settings.get("last_scored_leg") or 0)
+    current_week = int(nfl_state["week"]) if str(nfl_state["season"]) == str(season) else playoff_start + 3
+
+    teams: dict[int, Team] = {}
+    for r in rosters:
+        s = r["settings"]
+        u = users.get(r.get("owner_id"), {})
+        meta = u.get("metadata") or {}
+        teams[r["roster_id"]] = Team(
+            roster_id=r["roster_id"],
+            name=meta.get("team_name") or u.get("display_name") or f"Team {r['roster_id']}",
+            owner=u.get("display_name") or "",
+            division=int(s.get("division") or 0),
+            players=list(r.get("players") or []),
+            taxi=set(r.get("taxi") or []),
+            reserve=set(r.get("reserve") or []),
+            wins=s.get("wins", 0) + 0.5 * s.get("ties", 0),
+            losses=s.get("losses", 0),
+            pf=s.get("fpts", 0) + s.get("fpts_decimal", 0) / 100,
+        )
+
+    rostered = {p for t in teams.values() for p in t.players}
+    players = {pid: _player(pid, raw_players[pid]) for pid in rostered if pid in raw_players}
+
+    seasons = range(season + 1, season + 1 + PICK_YEARS_AHEAD)
+    rounds = range(1, int(settings.get("draft_rounds") or 4) + 1)
+    owner_of = {Pick(s, rd, rid): rid for s in seasons for rd in rounds for rid in teams}
+    for t in traded:
+        pk = Pick(int(t["season"]), int(t["round"]), int(t["roster_id"]))
+        if pk in owner_of:
+            owner_of[pk] = int(t["owner_id"])
+    picks: dict[int, list[Pick]] = {rid: [] for rid in teams}
+    for pk, owner in sorted(owner_of.items(), key=lambda kv: (kv[0].season, kv[0].round, kv[0].original_roster_id)):
+        picks[owner].append(pk)
+
+    schedule: dict[int, list[tuple[int, int]]] = {}
+    for week in range(max(last_scored, current_week - 1) + 1, playoff_start):
+        by_id: dict[int, list[int]] = {}
+        for m in client.get_json(f"{base}/matchups/{week}"):
+            if m.get("matchup_id") is not None:
+                by_id.setdefault(m["matchup_id"], []).append(m["roster_id"])
+        schedule[week] = [tuple(v) for _, v in sorted(by_id.items()) if len(v) == 2]
+
+    return LeagueState(
+        league_id=league_id,
+        season=season,
+        current_week=current_week,
+        last_scored_week=last_scored,
+        playoff_start=playoff_start,
+        slots=[s for s in league["roster_positions"] if s != "BN"],
+        scoring={k: float(v) for k, v in league["scoring_settings"].items()},
+        teams=teams,
+        players=players,
+        picks=picks,
+        schedule=schedule,
+    )
