@@ -78,6 +78,7 @@ def _pct(values: list[int], x: int) -> float:
 
 
 USAGE_KEYS = ("snap_share", "carries_pg", "targets_pg")
+USAGE_POSITIONS = {"QB", "RB", "WR", "TE"}  # kickers have no carries or targets
 
 
 def usage_percentiles(stats: dict[str, SeasonStats], state: LeagueState,
@@ -86,14 +87,14 @@ def usage_percentiles(stats: dict[str, SeasonStats], state: LeagueState,
     among players with at least `min_gp` games; others get None."""
     pools: dict[tuple[str, str], list[float]] = {}
     for pid, st in stats.items():
-        if st.gp >= min_gp and pid in state.players:
+        if st.gp >= min_gp and pid in state.players and state.players[pid].pos in USAGE_POSITIONS:
             for k in USAGE_KEYS:
                 if getattr(st, k) is not None:
                     pools.setdefault((state.players[pid].pos, k), []).append(getattr(st, k))
     out = {}
     for pid, st in stats.items():
         row = dict.fromkeys(USAGE_KEYS)
-        if st.gp >= min_gp and pid in state.players:
+        if st.gp >= min_gp and pid in state.players and state.players[pid].pos in USAGE_POSITIONS:
             for k in USAGE_KEYS:
                 x = getattr(st, k)
                 if x is not None:

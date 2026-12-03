@@ -126,3 +126,10 @@ def test_profile_equal_value(workspace):
     gaps = [abs(r["value"] - me) for r in eq["same_pos"]]
     assert gaps == sorted(gaps) and all(r["value"] > 0 for r in eq["same_pos"])
     assert {"id", "name", "pos", "team_id", "team_name", "mine", "value"} <= set(eq["same_pos"][0])
+
+
+def test_profile_no_nfl_team_has_no_playoff_opponents(workspace):
+    pid = _id(workspace, "Tony Pollard")
+    import dataclasses
+    workspace.state.players[pid] = dataclasses.replace(workspace.state.players[pid], team=None)
+    assert workspace.profile(pid)["schedule"]["playoff_opponents"] == []

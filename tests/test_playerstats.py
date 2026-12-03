@@ -95,3 +95,11 @@ def test_usage_percentiles_within_position(state):
     assert pct[rbs[0]]["carries_pg"] == pytest.approx(50 / 3)
     assert pct[rbs[3]] == {"snap_share": None, "carries_pg": None, "targets_pg": None}
     assert pct[qb]["carries_pg"] == 50.0  # alone at QB
+
+
+def test_usage_percentiles_skip_kickers(state):
+    from dynasty.playerstats import SeasonStats, usage_percentiles
+
+    ks = [p.id for p in state.players.values() if p.pos == "K"][:2]
+    stats = {k: SeasonStats(5, 8.0, None, 0.0, 0.0, []) for k in ks}
+    assert all(v is None for k in ks for v in usage_percentiles(stats, state)[k].values())

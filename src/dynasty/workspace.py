@@ -193,7 +193,7 @@ class Workspace:
                 "sos_rank": sos_rank(p.team, p.pos, rem, self.schedule, self.allowed) if rem and p.team else None,
                 "playoff_sos_rank": sos_rank(p.team, p.pos, playoff, self.schedule, self.allowed) if playoff and p.team else None,
                 "byes": [b for b in self.byes.get(p.team, []) if b in rem],
-                "playoff_opponents": [{"week": wk, "opp": self.schedule.get(p.team, {}).get(wk)} for wk in playoff],
+                "playoff_opponents": [{"week": wk, "opp": self.schedule.get(p.team, {}).get(wk)} for wk in playoff] if p.team else [],
             },
             "equal_value": self.equal_value(pid),
         }
