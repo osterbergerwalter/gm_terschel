@@ -2,7 +2,7 @@
 
 const S = {
   mode: "winnow", meta: null, board: [], sortKey: null, sortDir: -1,
-  partner: null, give: [], get: [], labels: {}, pickInfo: {}, myPicks: [], theirPicks: [],
+  partner: null, give: [], get: [], labels: {}, hurt: {}, pickInfo: {}, myPicks: [], theirPicks: [],
   charts: [], evalTimer: null, evalSeq: 0, posSel: new Set(),
   offers: [], offerSeq: 0, offerKey: null, deals: [], dealSeq: 0, dealMode: null,
 };
@@ -35,6 +35,12 @@ const pct = (v, d = 1) => (v === null || v === undefined ? "—" : (v * 100).toF
 
 // What each derived number means. Shown on hover, focus or tap wherever it appears.
 const DEFS = {
+  kvalue: "FantasyCalc doesn't value kickers, so Abe does: points per game to expect from here (his tries per game, distance mix and accuracy, pulled toward the league average when he has few games, plus a small boost for more games indoors ahead), minus the last starting kicker's (12th best in a 12-team league). Each point per game above him is worth 435, about what this league's veteran RB, WR and TE starters get per point.",
+  kickshare: "Kick share: of his NFL team's scoring trips this season (field goal tries plus extra point tries), the share that ended in a field goal try. High means drives stall in range or the coach kicks instead of going for it on 4th down: more chances for your kicker.",
+  indoors: "Share of games under a roof (dome or a retractable roof). Indoors means no wind, rain or cold. Games abroad count at the home team's stadium.",
+  misses: "Missed field goals and extra points per game. Each costs 1 point in your league.",
+  big_leg: "Big leg: averages 0.6 or more made 50+ yard field goals per game, about 10 a season (4+ games). Long field goals score 5 (50–59) or 6 (60+) in your league.",
+  indoor_k: "Indoor kicker: his home stadium has a dome or a retractable roof.",
   ppg: "Points per game this season, in your league's scoring.",
   ros: "Rest-of-season projection: Sleeper's projected points per game for the weeks left, in your league's scoring.",
   po: "Projected points per game in your fantasy playoff weeks.",
@@ -70,8 +76,19 @@ const LABELS = {
   stud: ["stud", "stud"], starter: ["starter", "starter"], potential_stud: ["potential stud", "stud-soon"], previous_stud: ["previous stud", "stud-was"], dart: ["dart", ""], rising: ["rising", "good"], falling: ["falling", "bad"], aging: ["aging vet", "bad"],
   breakout: ["breakout", "good"], buy_low: ["buy low", "good"], sell_high: ["sell high", "bad"],
   outperforming: ["outperforming", "warn"], underperforming: ["underperforming", "warn"], injury_risk: ["injury risk", "bad"], handcuff: ["handcuff", ""], rookie: ["rookie", ""], backup_qb: ["backup QB", ""],
+  big_leg: ["big leg", "good"], indoor_k: ["indoor kicker", ""],
 };
 const tags = (labels) => (labels || []).map((k) => LABELS[k] ? `<span class="tag ${LABELS[k][1]}" tabindex="0" data-def="${k}">${LABELS[k][0]}</span>` : "").join("");
+// Injury marker: an "IR" tag for a player in an IR slot, and a cross (orange might play, red won't) for an injury status.
+const STATUS_NAMES = { Sus: "Suspended", NA: "Not active", COV: "COVID list", PUP: "PUP list", NFI: "Non-football injury list" };
+function hurtMark(h) {
+  if (!h) return "";
+  const ir = h.ir ? `<span class="tag ir" tabindex="0" data-tip="In an IR slot on his fantasy team. He doesn't count against the roster.">IR</span>` : "";
+  if (!h.level) return ir;
+  const text = (STATUS_NAMES[h.status] || h.status) + (h.body_part ? `: ${h.body_part}` : "");
+  return `<span class="hurt ${h.level}" tabindex="0" role="img" aria-label="${esc(text)}" data-tip="${esc(text)}">✚</span>${ir}`;
+}
+const hurtOf = (id) => hurtMark(S.hurt[id]);
 const def = (key, label) => `<span class="def" tabindex="0" data-def="${key}">${label}</span>`;
 
 // Rostered players' numbers by position, so a number can be colored by where it stands.
@@ -104,7 +121,7 @@ async function api(path, opts) {
 // ---------- board ----------
 async function loadBoard() {
   S.board = await api(`/api/board?mode=${S.mode}`);
-  for (const p of S.board) S.labels[p.id] = p.name;
+  for (const p of S.board) { S.labels[p.id] = p.name; S.hurt[p.id] = p.hurt; }
   buildDist();
   fillTheirPlayers();
   renderBoard();
@@ -139,7 +156,7 @@ function renderBoard() {
     const btn = inTrade.has(p.id) ? `<span class="muted">in trade</span>`
       : p.mine ? `<button class="give" data-give="${p.id}">+ give</button>` : `<button data-get="${p.id}" data-team="${p.team_id}">+ get</button>`;
     return `<tr class="${p.mine ? "mine" : ""}">
-      <td class="name" data-open="${esc(p.id)}">${head(p.id, "hs", p.nfl_team)}${esc(p.name)}${tags(p.labels)}</td>
+      <td class="name" data-open="${esc(p.id)}">${head(p.id, "hs", p.nfl_team)}${esc(p.name)}${hurtMark(p.hurt)}${tags(p.labels)}</td>
       <td>${esc(p.pos)}</td><td>${esc(p.team_name)}</td><td class="num">${num(p.age, 0)}</td>
       <td class="num ${heat(standing("ppg", p.pos, p.ppg))}">${num(p.ppg)}${rk(p.pos, p.ppg_rank)}</td>
       <td class="num ${heat(standing("ros_ppg", p.pos, p.ros_ppg))}">${num(p.ros_ppg)}${rk(p.pos, p.ros_rank)}</td>
@@ -151,6 +168,37 @@ function renderBoard() {
 }
 
 // ---------- drawer ----------
+// Kicker section: range, accuracy, where he kicks and how often his team kicks. "" for non-kickers.
+function kickingHtml(k) {
+  if (!k) return "";
+  const share = (v) => (v === null || v === undefined ? "—" : `${Math.round(v * 100)}%`);
+  const made = (b) => `${b.made} of ${b.att}${b.att ? ` (${share(b.pct)})` : ""}`;
+  const rate = (v) => `${num(v, 1)}/g`;
+  const ROOF = { dome: "dome", retractable: "retractable roof", open: "open air" };
+  const home = k.home ? `${esc(k.home.team)} · ${ROOF[k.home.roof]}${k.home.altitude ? " · altitude" : ""}` : "—";
+  const t = k.team;
+  const teamCell = t && t.kick_share !== null
+    ? `<span class="${t.kick_share_rank ? heat(1 - (t.kick_share_rank - 1) / Math.max(1, t.teams - 1)) : ""}">${share(t.kick_share)}</span>${t.kick_share_rank ? ` <small class="rk">${ord(t.kick_share_rank)} of ${t.teams}</small>` : ""}`
+    : "unavailable";
+  const b = k.buckets;
+  const v = k.value;
+  return `<h4>Kicking</h4>
+    <div class="kv">
+      ${v ? `<span>${def("kvalue", "Expected points")}</span><span>${num(v.expected_ppg)}/g · last starter ${num(v.replacement)}/g · value ${int(v.value)}</span>` : ""}
+      <span>Field goals</span><span>${made({ made: k.fgm, att: k.fga, pct: k.fg_pct })} · ${rate(k.fga_pg)}</span>
+      <span>50+ yards</span><span>${made(b["50+"])} · ${rate(k.long_att_pg)} tried, ${rate(k.long_made_pg)} made</span>
+      <span>60+ yards</span><span>${made(b["60+"])}</span>
+      <span>40–49 yards</span><span>${made(b["40-49"])}</span>
+      <span>Under 40 yards</span><span>${made(b["0-39"])}</span>
+      <span>Extra points</span><span>${made({ made: k.xpm, att: k.xpa, pct: k.xp_pct })}</span>
+      <span>${def("misses", "Missed kicks")}</span><span>${rate(k.misses_pg)}</span>
+      <span>Longest make</span><span>${k.long ? `${k.long} yds` : "—"}</span>
+      <span>Home stadium</span><span>${home}</span>
+      <span>${def("indoors", "Games indoors")}</span><span>${share(k.indoor_played)} so far${k.indoor_left !== null ? ` · ${share(k.indoor_left)} of the rest` : ""}</span>
+      <span>${def("kickshare", "Team kick share")}</span><span>${teamCell}</span>
+      <span>Team FG tries</span><span>${t ? rate(t.fga_pg) : "—"}</span>
+    </div>`;
+}
 async function openPlayer(pid) {
   const d = $("#drawer"), body = $("#drawer-body");
   d.hidden = false;
@@ -167,7 +215,7 @@ async function openPlayer(pid) {
   const sosCell = (r) => (r === null || r === undefined ? "unavailable" : `<span class="${heat((r - 1) / 31)}">${r} of 32</span>`);
   const po = sch.playoff_opponents || [];
   const poText = po.length ? po.map((o) => `W${o.week} ${o.opp ? esc(o.opp) : "BYE"}`).join(" · ") : "unavailable";
-  const eqItem = (r) => `<li><span class="who" data-open="${esc(r.id)}">${head(r.id)}${esc(r.name)} <span class="muted">${esc(r.pos)} · ${esc(r.team_name)}</span></span>
+  const eqItem = (r) => `<li><span class="who" data-open="${esc(r.id)}">${head(r.id)}${esc(r.name)}${hurtMark(r.hurt)} <span class="muted">${esc(r.pos)} · ${esc(r.team_name)}</span></span>
       <span class="num">${int(r.value)}</span>${r.mine ? `<button class="give" data-give="${esc(r.id)}">+ give</button>` : `<button data-get="${esc(r.id)}" data-team="${esc(r.team_id)}">+ get</button>`}</li>`;
   const ev = p.equal_value || { same_pos: [], other_pos: [] };
   const rank = (r) => rk(p.pos, r);
@@ -176,7 +224,7 @@ async function openPlayer(pid) {
        <button class="ghost" data-offers="${esc(p.id)}" data-team="${esc(p.team_id)}" title="Add him to the trade and let Abe build fair offers">Find offers</button>`;
   body.innerHTML = `
     <div class="phead${teamAccent(p.nfl_team) ? " teamed" : ""}" style="${teamAccent(p.nfl_team) ? `--team:${teamAccent(p.nfl_team)}` : ""}">${head(p.id, "hs-big")}<div>
-    <h2>${esc(p.name)}</h2>
+    <h2>${esc(p.name)}${hurtMark(p.hurt)}</h2>
     ${p.labels.length ? `<div class="ptags">${tags(p.labels)}</div>` : ""}
     <div class="muted">${p.pos} · ${esc(p.nfl_team || "FA")} · ${esc(p.team_name)} · age ${num(c.age, 1)} · ${c.years_exp ?? "?"} yrs exp
       ${c.draft_year ? `· drafted ${c.draft_year} R${c.draft_round}` : ""}</div>
@@ -196,6 +244,7 @@ async function openPlayer(pid) {
       ${sch.byes.length ? `<span>Bye still ahead</span><span>week ${sch.byes.join(", ")}</span>` : ""}
     </div>
     <div class="chart"><canvas id="ch-weekly"></canvas></div>
+    ${kickingHtml(p.kicking)}
     <h4>Career outlook</h4>
     <div class="kv">
       <span>${def("value", "Dynasty value")}</span><span><span class="${st("value", c.value)}">${int(c.value)}</span>${rank(c.value_rank)} ${c.trend_pct ? `<span class="${c.trend_pct > 0 ? "up" : "down"}">${c.trend_pct > 0 ? "▲" : "▼"}${Math.abs(c.trend_pct * 100).toFixed(0)}% (${def("trend", "30d")})</span>` : ""}</span>
@@ -311,7 +360,7 @@ function addGive(id) {
 }
 
 function renderSides() {
-  const chip = (id, side) => `<li><span>${head(id)}${esc(S.labels[id] || id)}${pickNote(id)}</span><button data-remove="${side}:${id}" aria-label="Remove">✕</button></li>`;
+  const chip = (id, side) => `<li><span>${head(id)}${esc(S.labels[id] || id)}${hurtOf(id)}${pickNote(id)}</span><button data-remove="${side}:${id}" aria-label="Remove">✕</button></li>`;
   $("#give").innerHTML = S.give.map((id) => chip(id, "give")).join("");
   $("#get").innerHTML = S.get.map((id) => chip(id, "get")).join("");
   $("#find-offers").disabled = !(S.partner && S.get.length);
@@ -414,7 +463,7 @@ async function findOffers() {
 function renderOffers(r) {
   const close = '<button data-offers-close aria-label="Close offers">✕</button>';
   const items = r.packages.map((pkg, i) => `<li>
-      <div class="pieces">${pkg.give.map((a) => { rememberPick(a); return `<span>${head(a.id)}${esc(a.label)}${pickNote(a.id)} · ${int(a.value)}</span>`; }).join("")}
+      <div class="pieces">${pkg.give.map((a) => { rememberPick(a); return `<span>${head(a.id)}${esc(a.label)}${hurtOf(a.id)}${pickNote(a.id)} · ${int(a.value)}</span>`; }).join("")}
         ${pkg.fills_need.length ? `<span class="need">fills their need: ${esc(pkg.fills_need.join(", "))}</span>` : ""}</div>
       <div class="why">${int(pkg.give_value)} for ${int(pkg.get_value)} · ${esc(pkg.why)}</div>
       <button data-load="${i}">Load</button></li>`).join("");
@@ -462,8 +511,8 @@ function renderDeals(r, pos) {
   const items = r.deals.map((d, i) => {
     const pkg = d.package;
     return `<li>
-      <div class="target" data-open="${esc(d.target.id)}">${head(d.target.id)}${esc(d.target.name)} <span class="muted">from ${esc(d.partner_name)}</span></div>
-      <div class="pieces">${pkg.give.map((a) => { rememberPick(a); return `<span>${head(a.id)}${esc(a.label)}${pickNote(a.id)} · ${int(a.value)}</span>`; }).join("")}
+      <div class="target" data-open="${esc(d.target.id)}">${head(d.target.id)}${esc(d.target.name)}${hurtOf(d.target.id)} <span class="muted">from ${esc(d.partner_name)}</span></div>
+      <div class="pieces">${pkg.give.map((a) => { rememberPick(a); return `<span>${head(a.id)}${esc(a.label)}${hurtOf(a.id)}${pickNote(a.id)} · ${int(a.value)}</span>`; }).join("")}
         ${pkg.fills_need.length ? `<span class="need">fills their need: ${esc(pkg.fills_need.join(", "))}</span>` : ""}</div>
       <div class="why">${int(pkg.give_value)} for ${int(pkg.get_value)} · ${esc(pkg.why)}</div>
       <button data-load-deal="${i}">Load</button></li>`;
@@ -524,26 +573,27 @@ document.addEventListener("click", (e) => {
 // ---------- definitions tooltip ----------
 // Hover or keyboard focus shows it; a tap toggles it (touch screens have no hover).
 function showTip(el) {
-  const text = DEFS[el.dataset.def];
+  const text = el.dataset.tip || DEFS[el.dataset.def];
   if (!text) return;
   const tip = $("#tip");
   tip.textContent = text;
   tip.hidden = false;
-  tip.dataset.for = el.dataset.def;
+  tip.dataset.for = el.dataset.tip || el.dataset.def;
   const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
   const left = Math.max(8, Math.min(r.left + r.width / 2 - w / 2, innerWidth - w - 8));
   const top = r.bottom + 6 + h > innerHeight ? r.top - h - 6 : r.bottom + 6;
   tip.style.left = `${left}px`; tip.style.top = `${top}px`;
 }
+const TIPPED = "[data-def],[data-tip]";
 const hideTip = () => { $("#tip").hidden = true; };
-document.addEventListener("mouseover", (e) => { const d = e.target.closest("[data-def]"); if (d) showTip(d); });
-document.addEventListener("mouseout", (e) => { if (e.target.closest("[data-def]")) hideTip(); });
-document.addEventListener("focusin", (e) => { const d = e.target.closest("[data-def]"); if (d) showTip(d); });
+document.addEventListener("mouseover", (e) => { const d = e.target.closest(TIPPED); if (d) showTip(d); });
+document.addEventListener("mouseout", (e) => { if (e.target.closest(TIPPED)) hideTip(); });
+document.addEventListener("focusin", (e) => { const d = e.target.closest(TIPPED); if (d) showTip(d); });
 document.addEventListener("focusout", hideTip);
 document.addEventListener("click", (e) => {
-  const d = e.target.closest("[data-def]");
+  const d = e.target.closest(TIPPED);
   if (!d) hideTip();
-  else if ($("#tip").hidden || $("#tip").dataset.for !== d.dataset.def) showTip(d);
+  else if ($("#tip").hidden || $("#tip").dataset.for !== (d.dataset.tip || d.dataset.def)) showTip(d);
 }, true);
 document.addEventListener("scroll", hideTip, true);
 
