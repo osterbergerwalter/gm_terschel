@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+from functools import lru_cache
+
 # Seed numbers (1-based). Round 1: 4v5 and 3v6; round 2: 1 v W(4v5), 2 v W(3v6); then final.
 ROUND1 = [(4, 5), (3, 6)]
 
@@ -41,3 +44,47 @@ def tier_of(slot: int, n: int) -> str:
     """FantasyCalc tier for a 1-based slot in an n-team draft."""
     rank = slot - 1
     return "Early" if rank < n / 3 else "Mid" if rank < 2 * n / 3 else "Late"
+
+
+@dataclass(frozen=True)
+class Lottery:
+    """A weighted draft lottery among the non-playoff teams, worst team first: `weights` are each team's
+    slips in the hat, `floors` the lowest pick each of the worst teams can fall to. Every pick is drawn;
+    a team still in the hat when its floor pick comes up takes it."""
+    weights: tuple[int, ...]
+    floors: tuple[int, ...] = ()
+
+    @classmethod
+    def from_setting(cls, raw) -> "Lottery | None":
+        """From settings.json ({"weights": [...], "floors": [...]}); None when missing or malformed."""
+        if not isinstance(raw, dict):
+            return None
+        w, f = raw.get("weights"), raw.get("floors") or []
+        ok = (isinstance(w, list) and w and all(isinstance(x, int) and x > 0 for x in w)
+              and isinstance(f, list) and len(f) <= len(w) and all(isinstance(x, int) and 1 <= x <= len(w) for x in f))
+        return cls(tuple(w), tuple(f)) if ok else None
+
+
+@lru_cache(maxsize=16)
+def lottery_odds(lottery: Lottery) -> list[list[float]]:
+    """[place][pick - 1]: the chance the place-th worst non-playoff team gets each lottery pick."""
+    m = len(lottery.weights)
+    floors = {i: f for i, f in enumerate(lottery.floors)}
+    out = [[0.0] * m for _ in range(m)]
+
+    def draw(pick: int, left: tuple[int, ...], p: float) -> None:
+        if not left:
+            return
+        due = [t for t in left if floors.get(t, m + 1) <= pick + 1]  # must go now (worst first)
+        if due:
+            out[due[0]][pick] += p
+            draw(pick + 1, tuple(t for t in left if t != due[0]), p)
+            return
+        total = sum(lottery.weights[t] for t in left)
+        for t in left:
+            q = p * lottery.weights[t] / total
+            out[t][pick] += q
+            draw(pick + 1, tuple(x for x in left if x != t), q)
+
+    draw(0, tuple(range(m)), 1.0)
+    return out
