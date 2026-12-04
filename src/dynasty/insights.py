@@ -222,3 +222,21 @@ def abe_line(verdict: str, assets: list[str], picks_given: int = 0) -> str:
 def share_line(fair: bool, assets: list[str]) -> str:
     """Neutral one-liner for the shareable trade card."""
     return abe_line("share_fair" if fair else "share_uneven", assets)
+
+
+# ---------- Warren's one-liners (original, value-investor flavoured) ----------
+WARREN_LINES: list[str] = [
+    "Buy the backup before the starter's ankle makes headlines.",
+    "Cheap today, pricey on Monday. That's the whole game.",
+    "Nobody rings a bell at the bottom. Warren just checks the wire.",
+    "Be greedy when your leaguemates are asleep on the waiver wire.",
+    "A roster spot is capital. Spend it where the upside is.",
+    "The best bargains are the ones nobody else bothered to read about.",
+]
+
+
+def warren_line(seed: str) -> str:
+    """Warren's one-liner; the same page always gets the same line."""
+    import hashlib
+
+    return WARREN_LINES[int(hashlib.sha1(seed.encode()).hexdigest(), 16) % len(WARREN_LINES)]

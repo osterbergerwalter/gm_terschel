@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from dynasty.client import Client
-from dynasty.league import LeagueState
+from dynasty.league import LeagueState, Player
 from dynasty.projections import PAST_MAX_AGE, PROJ_URL, SEASON_STATS_URL, STATS_URL, _rows
 from dynasty.scoring import score
 
@@ -24,8 +24,10 @@ def _per_game(total: float, gp: int) -> float | None:
     return total / gp if gp else None
 
 
-def season_stats(state: LeagueState, client: Client, weeks: list[int]) -> dict[str, SeasonStats]:
-    rostered = {p for t in state.teams.values() for p in t.players}
+def season_stats(state: LeagueState, client: Client, weeks: list[int],
+                 pids: set[str] | None = None) -> dict[str, SeasonStats]:
+    """Per-player season totals for `pids` (default: every rostered player)."""
+    rostered = pids if pids is not None else {p for t in state.teams.values() for p in t.players}
     acc = {pid: {"gp": 0, "pts": 0.0, "snp": 0.0, "tm": 0.0, "car": 0.0, "tgt": 0.0, "weekly": []} for pid in rostered}
     for week in weeks:
         stats = {r["player_id"]: r["stats"] or {} for r in _rows(client, STATS_URL.format(season=state.season, week=week), PAST_MAX_AGE)}
@@ -164,8 +166,10 @@ def past_top_finishes(client: Client, seasons: list[int], state: LeagueState,
 
 
 def is_dart_throw(pid: str, state: LeagueState, values: dict[str, float],
-                  pct: dict[str, tuple[float | None, float | None]], age_max: float = 24) -> bool:
-    p = state.players.get(pid)
+                  pct: dict[str, tuple[float | None, float | None]], age_max: float = 24,
+                  player: Player | None = None) -> bool:
+    """`player` judges someone not on a roster (a free agent) against the rostered players at his position."""
+    p = player or state.players.get(pid)
     if p is None or p.age is None or p.age > age_max:
         return False
     peers = sorted(values[q.id] for q in state.players.values() if q.pos == p.pos and q.id in values)

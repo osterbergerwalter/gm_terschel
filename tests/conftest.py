@@ -88,3 +88,17 @@ def workspace(ws_client):
     from dynasty.workspace import Workspace
 
     return Workspace.load(LEAGUE_ID, 5, ws_client)
+
+
+@pytest.fixture
+def warren_client(ws_client):
+    from tests.warren_data import warren_routes
+
+    return FakeClient(warren_routes(ws_client.routes))
+
+
+@pytest.fixture
+def warren_ws(warren_client):
+    from dynasty.workspace import Workspace
+
+    return Workspace.load(LEAGUE_ID, 5, warren_client)

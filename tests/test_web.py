@@ -236,3 +236,27 @@ def test_picks_carry_note_and_blend(api):
     picks = api.get("/api/picks/5").json()
     assert all({"note", "blend"} <= set(p) for p in picks)
     assert any(p["note"] and p["note"].startswith(("likely", "1.", "2.", "3.", "4.")) for p in picks)
+
+
+# ---------- Warren ----------
+@pytest.fixture
+def warren_api(warren_ws):
+    return TestClient(create_app(warren_ws))
+
+
+def test_warren_route(warren_api):
+    r = warren_api.get("/api/warren")
+    assert r.status_code == 200 and r.json()["handcuffs"]["yours"][0]["id"] == "90001"
+
+
+def test_warren_needs_setup(setup_api):
+    c, _ = setup_api
+    assert c.get("/api/warren").status_code == 409
+
+
+def test_free_agent_profile(warren_api):
+    assert warren_api.get("/api/player/90004").status_code == 404  # not known until Warren loads
+    warren_api.get("/api/warren")
+    p = warren_api.get("/api/player/90004").json()
+    assert p["free_agent"] and p["team_name"] is None and p["season"]["gp"] == 3
+    assert p["equal_value"]["same_pos"] is not None

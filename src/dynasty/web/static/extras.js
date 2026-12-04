@@ -20,7 +20,13 @@ document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("cli
   document.querySelectorAll(".tabs button").forEach((x) => x.classList.toggle("on", x === b));
   $("#tab-players").hidden = b.dataset.tab !== "players";
   $("#tab-map").hidden = b.dataset.tab !== "map";
+  $("#tab-warren").hidden = b.dataset.tab !== "warren";
   if (b.dataset.tab === "map") loadMap();
+  const warren = b.dataset.tab === "warren";
+  document.body.classList.toggle("warren-on", warren);
+  document.title = warren ? "Warren · Waiver Wire" : "Abe · Trade Tool";
+  $("#favicon").href = warren ? "/static/warren.svg" : "/static/abe.svg";
+  if (warren) loadWarren();
 }));
 
 // ---------- league map ----------

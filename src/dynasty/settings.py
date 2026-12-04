@@ -81,3 +81,12 @@ def nonplayoff_order(league_id: str) -> str:
     saved = load_settings().get("nonplayoff_order")
     rule = saved.get(str(league_id)) if isinstance(saved, dict) else None
     return rule if rule in NONPLAYOFF_ORDERS else "record"
+
+
+def draft_lottery(league_id: str):
+    """The league's draft lottery for non-playoff teams, saved per league in settings.json as
+    {"draft_lottery": {"<league id>": {"weights": [...worst team first], "floors": [...]}}}; None if unset."""
+    from dynasty.playoffs import Lottery
+
+    saved = load_settings().get("draft_lottery")
+    return Lottery.from_setting(saved.get(str(league_id))) if isinstance(saved, dict) else None
