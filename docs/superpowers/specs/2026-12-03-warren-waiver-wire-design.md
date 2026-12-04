@@ -90,9 +90,21 @@ passes the value test.
   existing profile drawer (the drawer must accept a free agent: owner shows
   "Free agent").
 - **Handcuff reason:** "Backs up {starter} ({yours / team name}, RB{rank})"
-  and his **takeover points**: the starter's rest-of-season points per game
-  (last season's in the offseason), i.e. roughly what the handcuff would score
-  if he took the job.
+  and his **takeover points**: what he'd score a week if the starter went
+  down, as volume × efficiency (owner, after "no way Khalil Herbert would be
+  a 20 ppg guy"; the first version gave the backup the starter's full
+  projection):
+  - **Volume:** the starter's projected touches (carries + targets) a game
+    over the weeks ahead, or last season's touches a game in the offseason,
+    × **85%**. In 2025–26, in 58 games where a team's lead back sat, the
+    busiest fill-in got about 100% of the lead's usual touches, but the work
+    often splits and the depth-chart RB2 isn't always the one who gets it.
+  - **Efficiency:** the backup's points per touch in league scoring over this
+    season and the last two, pulled toward **0.72** (what fill-in backs scored
+    per touch in those games) as if the prior were **100 touches** of his own:
+    `(pts + 100 × 0.72) / (touches + 100)`. A rookie with no history gets 0.72.
+  - The row shows it: "If he takes over: ~13.4 pts a week (20 touches at
+    0.67 a touch)." (Calls made by Claude from that calibration.)
 - **Yours, in season, when the starter is in the owner's best lineup:** "If {starter} misses the rest of the season: your
   title odds {without}% → {with}% with {handcuff}." Computed by two
   simulations per starter (see below).
@@ -116,15 +128,15 @@ For each RB in the owner's best lineup who has a free-agent handcuff:
 1. **Without:** copy the league with that starter's projection set to 0 for
    every remaining week; simulate.
 2. **With:** same copy, plus the handcuff added to the owner's roster with the
-   starter's weekly projections; simulate.
+   starter's weekly projections scaled by takeover points ÷ the starter's
+   points a game; simulate.
 Both use the same seed (common random numbers, as the trade evaluator does)
 and `FINDER_SIMS` (1,000) seasons. The handcuff is put into both runs'
-projections by Warren (0 in "without", the starter's numbers in "with"), so
+projections by Warren (0 in "without", the scaled numbers in "with"), so
 `weekly_projections` doesn't change. The odds line and takeover points
-describe the same scenario: a full takeover at the starter's level. That's
-optimistic (backups rarely match the starter), and the row says "if he takes
-over the job". Sleeper's own projection for a backup assumes the starter
-plays, so it isn't useful here. (Call made by Claude.) A handful of
+describe the same scenario: the backup takes over at his own takeover
+points (above). Sleeper's own projection for a backup assumes the starter
+plays, so it isn't useful here. A handful of
 starters keeps this to a few seconds. Once the playoffs are under way
 (`simulate` raises `SeasonOver`) or in the offseason, the odds line is left
 out and takeover points carry the reason.
