@@ -88,3 +88,13 @@ def lottery_odds(lottery: Lottery) -> list[list[float]]:
 
     draw(0, tuple(range(m)), 1.0)
     return out
+
+
+def nonplayoff_slot_odds(order: list[int], lottery: Lottery | None) -> dict[int, list[float]]:
+    """Each non-playoff team's odds over the first len(order) picks, from their order (worst first):
+    the lottery's odds when it fits this many teams, otherwise exactly their place."""
+    m = len(order)
+    if lottery is not None and len(lottery.weights) == m:
+        table = lottery_odds(lottery)
+        return {rid: list(table[i]) for i, rid in enumerate(order)}
+    return {rid: [1.0 if s == i else 0.0 for s in range(m)] for i, rid in enumerate(order)}

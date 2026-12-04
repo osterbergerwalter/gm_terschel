@@ -184,11 +184,12 @@ def load_bracket(league_id: str, client: Client) -> list[dict]:
     return data if isinstance(data, list) else []
 
 
-def bracket_slot_odds(state: LeagueState, bracket: list[dict], rule: str = "record") -> dict[int, tuple[float, ...]]:
+def bracket_slot_odds(state: LeagueState, bracket: list[dict], rule: str = "record",
+                      lottery=None) -> dict[int, tuple[float, ...]]:
     """Next rookie draft slot odds once the regular season is over: non-playoff teams by final standings
     (exact), playoff teams by the rounds decided so far; teams whose finish is still open are spread evenly
     over the slots left. {} if the bracket isn't usable."""
-    from dynasty.playoffs import order_nonplayoff, seed_playoffs
+    from dynasty.playoffs import nonplayoff_slot_odds, order_nonplayoff, seed_playoffs
 
     main = [g for g in bracket if g.get("p") in (None, 1)]  # placement games (3rd, 5th) don't set the order
     in_bracket = {g[k] for g in main for k in ("t1", "t2") if g.get(k) is not None}
@@ -212,8 +213,10 @@ def bracket_slot_odds(state: LeagueState, bracket: list[dict], rule: str = "reco
             order += [g["w"] for g in games]
             open_teams = []
     out: dict[int, tuple[float, ...]] = {}
+    lottery_rows = nonplayoff_slot_odds(order[:n - len(in_bracket)], lottery)
     for i, rid in enumerate(order):
-        out[rid] = tuple(1.0 if s == i else 0.0 for s in range(n))
+        row = lottery_rows.get(rid)
+        out[rid] = tuple(row + [0.0] * (n - len(row))) if row else tuple(1.0 if s == i else 0.0 for s in range(n))
     spread = 1.0 / len(open_teams) if open_teams else 0.0
     for rid in open_teams:
         out[rid] = tuple(spread if s >= len(order) else 0.0 for s in range(n))

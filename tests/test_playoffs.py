@@ -1,6 +1,7 @@
 import pytest
 
-from dynasty.playoffs import Lottery, draft_slots, lottery_odds, order_nonplayoff, order_playoff, seed_playoffs, tier_of
+from dynasty.playoffs import (Lottery, draft_slots, lottery_odds, nonplayoff_slot_odds, order_nonplayoff, order_playoff,
+                              seed_playoffs, tier_of)
 
 
 def _standings(state):
@@ -84,3 +85,9 @@ def test_lottery_from_setting_validates():
     for bad in (None, "x", {"weights": []}, {"weights": [1, -1]}, {"weights": [1, 2], "floors": ["a"]},
                 {"weights": [1, 2], "floors": [0]}):
         assert Lottery.from_setting(bad) is None
+
+
+def test_nonplayoff_slot_odds_with_and_without_lottery():
+    assert nonplayoff_slot_odds([7, 8], Lottery((1, 1))) == {7: [0.5, 0.5], 8: [0.5, 0.5]}
+    assert nonplayoff_slot_odds([7, 8], None) == {7: [1.0, 0.0], 8: [0.0, 1.0]}
+    assert nonplayoff_slot_odds([7, 8, 9], Lottery((1, 1))) == {7: [1, 0, 0], 8: [0, 1, 0], 9: [0, 0, 1]}  # size mismatch
