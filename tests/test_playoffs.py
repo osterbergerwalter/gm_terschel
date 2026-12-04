@@ -91,3 +91,11 @@ def test_nonplayoff_slot_odds_with_and_without_lottery():
     assert nonplayoff_slot_odds([7, 8], Lottery((1, 1))) == {7: [0.5, 0.5], 8: [0.5, 0.5]}
     assert nonplayoff_slot_odds([7, 8], None) == {7: [1.0, 0.0], 8: [0.0, 1.0]}
     assert nonplayoff_slot_odds([7, 8, 9], Lottery((1, 1))) == {7: [1, 0, 0], 8: [0, 1, 0], 9: [0, 0, 1]}  # size mismatch
+
+
+def test_lottery_is_fast_for_big_leagues():
+    import time
+
+    t = time.perf_counter()
+    m = lottery_odds(Lottery(tuple(range(14, 0, -1)), (3, 4, 5)))
+    assert time.perf_counter() - t < 2 and all(sum(r) == pytest.approx(1) for r in m)

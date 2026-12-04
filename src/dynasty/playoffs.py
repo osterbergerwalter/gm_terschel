@@ -69,24 +69,25 @@ class Lottery:
 def lottery_odds(lottery: Lottery) -> list[list[float]]:
     """[place][pick - 1]: the chance the place-th worst non-playoff team gets each lottery pick."""
     m = len(lottery.weights)
-    floors = {i: f for i, f in enumerate(lottery.floors)}
+    floors = dict(enumerate(lottery.floors))
     out = [[0.0] * m for _ in range(m)]
-
-    def draw(pick: int, left: tuple[int, ...], p: float) -> None:
-        if not left:
-            return
-        due = [t for t in left if floors.get(t, m + 1) <= pick + 1]  # must go now (worst first)
-        if due:
-            out[due[0]][pick] += p
-            draw(pick + 1, tuple(t for t in left if t != due[0]), p)
-            return
-        total = sum(lottery.weights[t] for t in left)
-        for t in left:
-            q = p * lottery.weights[t] / total
-            out[t][pick] += q
-            draw(pick + 1, tuple(x for x in left if x != t), q)
-
-    draw(0, tuple(range(m)), 1.0)
+    # Who is still in the hat is all that matters for the next draw, so merge draw orders that leave the
+    # same teams: about 2^m states instead of m! orders.
+    states: dict[frozenset[int], float] = {frozenset(range(m)): 1.0}
+    for pick in range(m):
+        nxt: dict[frozenset[int], float] = {}
+        for left, p in states.items():
+            due = sorted(t for t in left if floors.get(t, m + 1) <= pick + 1)  # must go now (worst first)
+            if due:
+                takes = [(due[0], p)]
+            else:
+                total = sum(lottery.weights[t] for t in left)
+                takes = [(t, p * lottery.weights[t] / total) for t in left]
+            for t, q in takes:
+                out[t][pick] += q
+                rest = left - {t}
+                nxt[rest] = nxt.get(rest, 0.0) + q
+        states = nxt
     return out
 
 
