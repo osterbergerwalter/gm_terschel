@@ -2,11 +2,20 @@ import pytest
 
 from dynasty import warren
 from dynasty.league import SLEEPER
-from dynasty.warren import fa_labels, free_agents, handcuffs
+from dynasty import projections as pj
+from dynasty.warren import darts, fa_labels, free_agents, handcuffs, kickers, young_wrs
 
 
 def _fa(ws):
     return free_agents(ws.client.get_json(f"{SLEEPER}/players/nfl"), ws.state)
+
+
+def _stat_rows(ws, weeks):
+    return {w: ws.client.get_json(pj.STATS_URL.format(season=ws.state.season, week=w)) for w in weeks}
+
+
+def _proj_rows(ws):
+    return {w: ws.client.get_json(pj.PROJ_URL.format(season=ws.state.season, week=w)) for w in ws.proj}
 
 
 def test_free_agent_pool(warren_ws):
@@ -34,3 +43,29 @@ def test_handcuffs_yours_first(warren_ws):
 def test_league_handcuff_needs_top36_starter(warren_ws, monkeypatch):
     monkeypatch.setattr(warren, "rb_ranks", lambda ws: {})  # nobody ranked
     assert handcuffs(warren_ws, _fa(warren_ws))["league"] == []
+
+
+def test_young_wrs(warren_ws):
+    rows = young_wrs(warren_ws, _fa(warren_ws), _stat_rows(warren_ws, [10, 11, 12]))
+    assert [r["id"] for r in rows] == ["90004"]
+    assert rows[0]["targets_pg"] == pytest.approx(6.0) and rows[0]["snap_share"] == pytest.approx(45 / 65)
+    assert "6.0 targets a game" in rows[0]["reason"]
+
+
+def test_darts_trending_first(warren_ws):
+    rows = darts(warren_ws, _fa(warren_ws), {"90006": 1200, "90001": 300}, exclude={"90004"})
+    assert rows[0]["id"] == "90006" and rows[0]["trending_adds"] == 1200
+    assert "added in 1,200 leagues today" in rows[0]["reason"]
+    assert "90004" not in {r["id"] for r in rows}
+    assert len(rows) <= 15
+
+
+def test_darts_without_trending(warren_ws):
+    assert any(r["id"] == "90006" for r in darts(warren_ws, _fa(warren_ws), None))
+
+
+def test_kickers_beat_mine(warren_ws):
+    rows = kickers(warren_ws, _fa(warren_ws), _proj_rows(warren_ws))
+    k = next(r for r in rows if r["id"] == "90007")
+    assert k["basis"] == "playoffs" and k["vs_mine"] > 0
+    assert "over Brandon McManus" in k["reason"] and len(rows) <= 5

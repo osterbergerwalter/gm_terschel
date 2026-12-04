@@ -7,7 +7,8 @@ from typing import TYPE_CHECKING
 
 from dynasty.categories import RELEVANT, player_labels
 from dynasty.league import SLEEPER, LeagueState, Player, _player
-from dynasty.playerstats import position_ranks
+from dynasty.playerstats import is_dart_throw, position_ranks
+from dynasty.scoring import score
 from dynasty.simulate import SeasonOver, simulate
 
 if TYPE_CHECKING:
@@ -17,6 +18,11 @@ TRENDING_URL = f"{SLEEPER}/players/nfl/trending/add?lookback_hours=24&limit=50"
 POSITIONS = {"QB", "RB", "WR", "TE", "K"}
 GONE_STATUSES = {"Inactive", "Retired"}
 LEAGUE_CUFFS = 10
+YOUNG_WRS, DARTS, KICKERS = 10, 15, 5
+WR_AGE_MAX = 25        # WR peak starts at 24; "young" runs one year past it, as the labels' rule does
+WINDOW = 3             # recent weeks that show a new role
+SNAP_SHARE_MIN = 0.50  # a real role: half the offense's snaps...
+TARGETS_MIN = 4.0      # ...or 4 targets a game
 
 
 def free_agents(raw: dict[str, dict], state: LeagueState) -> dict[str, Player]:
@@ -99,3 +105,90 @@ def handcuffs(ws: Workspace, fa: dict[str, Player]) -> dict[str, list[dict]]:
         (yours if is_mine else league).append(row)
     key = lambda r: -(r["takeover_ppg"] if r["takeover_ppg"] is not None else -1)
     return {"yours": sorted(yours, key=key), "league": sorted(league, key=key)[:LEAGUE_CUFFS]}
+
+
+def _base(ws: Workspace, p: Player) -> dict:
+    return {"id": p.id, "name": p.name, "pos": p.pos, "nfl_team": p.team, "age": p.age, "labels": fa_labels(ws, p)}
+
+
+def young_wrs(ws: Workspace, fa: dict[str, Player], stat_rows: dict[int, list[dict]]) -> list[dict]:
+    """Free-agent WRs 25 or younger with a real role over the last 3 weeks in `stat_rows` (missed weeks count 0)."""
+    weeks = sorted(stat_rows)
+    recent, before = weeks[-WINDOW:], weeks[:-WINDOW]
+    by_week = {w: {r["player_id"]: r["stats"] or {} for r in stat_rows[w]} for w in weeks}
+
+    def usage(pid: str, ws_: list[int]) -> tuple[int, float, float]:
+        played = shares = tgts = 0.0
+        for w in ws_:
+            st = by_week[w].get(pid, {})
+            if st.get("gp", 0) >= 1:
+                played += 1
+                shares += st.get("off_snp", 0) / st["tm_off_snp"] if st.get("tm_off_snp") else 0.0
+                tgts += st.get("rec_tgt", 0)
+        return int(played), shares / len(ws_), tgts / len(ws_)
+
+    rows = []
+    for p in fa.values():
+        if p.pos != "WR" or p.age is None or p.age > WR_AGE_MAX or not recent:
+            continue
+        gp, share, tgt = usage(p.id, recent)
+        if gp < 1 or (share < SNAP_SHARE_MIN and tgt < TARGETS_MIN):
+            continue
+        prev = usage(p.id, before)[1] if before else None
+        snaps = f"Snaps {prev:.0%} \u2192 {share:.0%}" if prev is not None else f"Snaps {share:.0%}"
+        rows.append(_base(ws, p) | {
+            "snap_share": share, "snap_share_before": prev, "targets_pg": tgt,
+            "reason": f"{snaps} over the last {len(recent)} weeks, {tgt:.1f} targets a game"})
+    rows.sort(key=lambda r: (-r["targets_pg"], -r["snap_share"]))
+    return rows[:YOUNG_WRS]
+
+
+def darts(ws: Workspace, fa: dict[str, Player], trending: dict[str, int] | None,
+          exclude: set[str] = frozenset()) -> list[dict]:
+    """Free agents passing the board's dart-throw rule; Sleeper's trending adds first."""
+    rows = []
+    for p in fa.values():
+        if p.id in exclude or p.pos == "K" or not is_dart_throw(p.id, ws.state, ws.values, ws.pct, player=p):
+            continue
+        h, w = ws.pct.get(p.id, (None, None))
+        adds = (trending or {}).get(p.id, 0)
+        value, trend = ws.values.get(p.id, 0.0), ws._trend_pct(p.id)
+        size = (f"{h:.0f}th percentile height" if (h or 0) >= (w or 0) else f"{w:.0f}th percentile weight")
+        parts = [f"{p.age:.0f}, {size} for {'an' if p.pos == 'RB' else 'a'} {p.pos}"]
+        if value:
+            parts.append(f"value {value:,.0f}" + (f" ({trend:+.0%} this month)" if trend else ""))
+        if adds:
+            parts.append(f"added in {adds:,} leagues today")
+        rows.append(_base(ws, p) | {"value": value, "trend_pct": trend, "height_pct": h, "weight_pct": w,
+                                    "trending_adds": adds, "reason": "; ".join(parts) + "."})
+    rows.sort(key=lambda r: (-r["trending_adds"], -r["value"], -max(r["height_pct"] or 0, r["weight_pct"] or 0)))
+    return rows[:DARTS]
+
+
+def kickers(ws: Workspace, fa: dict[str, Player], proj_rows: dict[int, list[dict]]) -> list[dict]:
+    """Free-agent kickers by projected points a week (playoff weeks while any are ahead), against the owner's best."""
+    if not ws.proj:
+        return []
+    playoff = [w for w in ws._playoff_weeks() if w in proj_rows]
+    weeks, basis = (playoff, "playoffs") if playoff else (sorted(proj_rows), "rest of season")
+    pts = {w: {r["player_id"]: score(r["stats"] or {}, ws.state.scoring) for r in proj_rows[w]} for w in weeks}
+
+    def ppg(pid: str) -> float | None:
+        games = [pts[w].get(pid, 0.0) for w in weeks if pts[w].get(pid, 0.0) > 0]
+        return sum(games) / len(games) if games else None
+
+    mine = [(v, ws.state.players[pid].name) for pid in ws.state.teams[ws.my_team].players
+            if pid in ws.state.players and ws.state.players[pid].pos == "K" and (v := ppg(pid)) is not None]
+    best_mine = max(mine) if mine else None
+    rows = []
+    for p in fa.values():
+        if p.pos != "K" or (v := ppg(p.id)) is None:
+            continue
+        when = "in the playoffs" if basis == "playoffs" else "the rest of the season"
+        reason = f"{v:.1f} pts a week {when}"
+        diff = v - best_mine[0] if best_mine else None
+        if best_mine:
+            reason += f", {diff:+.1f} over {best_mine[1]}"
+        rows.append(_base(ws, p) | {"ppg": v, "basis": basis, "vs_mine": diff, "reason": reason + "."})
+    rows.sort(key=lambda r: -r["ppg"])
+    return rows[:KICKERS]

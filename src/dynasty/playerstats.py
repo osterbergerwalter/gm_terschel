@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from dynasty.client import Client
-from dynasty.league import LeagueState
+from dynasty.league import LeagueState, Player
 from dynasty.projections import PAST_MAX_AGE, PROJ_URL, SEASON_STATS_URL, STATS_URL, _rows
 from dynasty.scoring import score
 
@@ -153,8 +153,10 @@ def past_top_finishes(client: Client, seasons: list[int], state: LeagueState,
 
 
 def is_dart_throw(pid: str, state: LeagueState, values: dict[str, float],
-                  pct: dict[str, tuple[float | None, float | None]], age_max: float = 24) -> bool:
-    p = state.players.get(pid)
+                  pct: dict[str, tuple[float | None, float | None]], age_max: float = 24,
+                  player: Player | None = None) -> bool:
+    """`player` judges someone not on a roster (a free agent) against the rostered players at his position."""
+    p = player or state.players.get(pid)
     if p is None or p.age is None or p.age > age_max:
         return False
     peers = sorted(values[q.id] for q in state.players.values() if q.pos == p.pos and q.id in values)
