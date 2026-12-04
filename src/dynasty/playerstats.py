@@ -24,8 +24,10 @@ def _per_game(total: float, gp: int) -> float | None:
     return total / gp if gp else None
 
 
-def season_stats(state: LeagueState, client: Client, weeks: list[int]) -> dict[str, SeasonStats]:
-    rostered = {p for t in state.teams.values() for p in t.players}
+def season_stats(state: LeagueState, client: Client, weeks: list[int],
+                 pids: set[str] | None = None) -> dict[str, SeasonStats]:
+    """Per-player season totals for `pids` (default: every rostered player)."""
+    rostered = pids if pids is not None else {p for t in state.teams.values() for p in t.players}
     acc = {pid: {"gp": 0, "pts": 0.0, "snp": 0.0, "tm": 0.0, "car": 0.0, "tgt": 0.0, "weekly": []} for pid in rostered}
     for week in weeks:
         stats = {r["player_id"]: r["stats"] or {} for r in _rows(client, STATS_URL.format(season=state.season, week=week), PAST_MAX_AGE)}

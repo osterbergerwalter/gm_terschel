@@ -151,6 +151,12 @@ class Workspace:
         games = [self.proj[w][pid] for w in self._playoff_weeks() if self.proj[w].get(pid, 0) > 0]
         return mean(games) if games else None
 
+    def _player(self, pid: str) -> Player:
+        """A rostered player, else a free agent Warren has loaded; KeyError otherwise."""
+        if pid in self.state.players:
+            return self.state.players[pid]
+        return self.free_agent_players[pid]
+
     def _row(self, pid: str) -> dict:
         p, rid = self.state.players[pid], self._owner(pid)
         return {"id": pid, "name": p.name, "pos": p.pos, "team_id": rid,
@@ -159,7 +165,7 @@ class Workspace:
 
     def equal_value(self, pid: str, n: int = 5) -> dict[str, list[dict]]:
         """Rostered players nearest in dynasty value: same position and other positions."""
-        me, pos = self.values.get(pid, 0.0), self.state.players[pid].pos
+        me, pos = self.values.get(pid, 0.0), self._player(pid).pos
         cands = sorted((q for t in self.state.teams.values() for q in t.players
                         if q != pid and q in self.state.players and self.values.get(q, 0) > 0),
                        key=lambda q: abs(self.values[q] - me))
@@ -187,9 +193,9 @@ class Workspace:
         return out
 
     def _labels(self, pid: str, ranks: dict[str, dict[str, int]]) -> list[str]:
-        p = self.state.players[pid]
+        p = self._player(pid)
         st = self.stats.get(pid)
-        out = ["dart"] if is_dart_throw(pid, self.state, self.values, self.pct) else []
+        out = ["dart"] if is_dart_throw(pid, self.state, self.values, self.pct, player=p) else []
         return out + player_labels(
             pos=p.pos, age=p.age, depth=p.depth, trend_pct=self._trend_pct(pid),
             weekly=st.weekly if st else [], value_rank=ranks["value"].get(pid),
@@ -225,9 +231,10 @@ class Workspace:
         return rows
 
     def profile(self, pid: str) -> dict:
-        if pid not in self.state.players:
-            raise KeyError(pid)
-        p = self.state.players[pid]
+        p = self._player(pid)  # KeyError for an unknown id
+        if pid not in self.stats:  # a free agent: his season, fetched on first look
+            weeks = list(range(1, self.state.last_scored_week + 1))
+            self.stats |= season_stats(self.state, self.client, weeks, pids={pid})
         st = self.stats[pid]
         rid = self._owner(pid)
         ranks = self._ranks()
@@ -237,7 +244,7 @@ class Workspace:
         h, w = self.pct.get(pid, (None, None))
         m = self.market.get(pid, {})
         return {
-            "id": pid, "name": p.name, "pos": p.pos, "nfl_team": p.team,
+            "id": pid, "name": p.name, "pos": p.pos, "nfl_team": p.team, "free_agent": pid not in self.state.players,
             "team_id": rid, "team_name": self.state.teams[rid].name if rid else None, "mine": rid == self.my_team,
             "labels": self._labels(pid, ranks),
             "season": {"gp": st.gp, "ppg": st.ppg, "ppg_rank": ppg_rank, "ros_ppg": self._ros(pid), "ros_rank": ros_rank,
