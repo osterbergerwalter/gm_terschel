@@ -74,3 +74,15 @@ def test_nonplayoff_order_tolerates_hand_edits(home, monkeypatch):
     save_settings({"nonplayoff_order": {LEAGUE_ID: "points"}})
     monkeypatch.setenv("DYNASTY_NONPLAYOFF_ORDER", "bogus")
     assert nonplayoff_order(LEAGUE_ID) == "points"
+
+
+def test_draft_lottery_setting(home):
+    from dynasty.playoffs import Lottery
+    from dynasty.settings import draft_lottery
+
+    assert draft_lottery(LEAGUE_ID) is None
+    save_settings({"draft_lottery": {LEAGUE_ID: {"weights": [10, 8, 6, 4, 2, 1], "floors": [3, 4, 5]}}})
+    assert draft_lottery(LEAGUE_ID) == Lottery((10, 8, 6, 4, 2, 1), (3, 4, 5))
+    assert draft_lottery("other") is None
+    save_settings({"draft_lottery": "yes"})
+    assert draft_lottery(LEAGUE_ID) is None
