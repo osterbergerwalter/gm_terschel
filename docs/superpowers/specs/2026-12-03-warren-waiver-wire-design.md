@@ -13,8 +13,8 @@ its reason, and nothing is dressed up as better than it is.
 
 ## Goals
 - A **Warren** tab next to Players and League map listing unrostered
-  players in two sections: **Handcuffs** and **Dart throws**, each player with
-  a one-line reason.
+  players in three sections: **Handcuffs**, **Young WRs getting play** and
+  **Dart throws**, each player with a one-line reason.
 - Handcuffs to the owner's own starters come first, then handcuffs to other
   teams' starters.
 - A suggested drop, so the owner sees what each pickup costs.
@@ -58,6 +58,17 @@ per game in the offseason. This is Warren's own helper, not the labels'
 `prod_rank`, because after a dynasty league renews that rank is empty and the
 League section would vanish all offseason. (Call made by Claude.)
 
+**Young WR getting play:** a free-agent WR, 25 or younger, who over his
+team's last 3 scored weeks averaged at least a 50% offensive snap share or at
+least 4 targets a game (weeks he didn't play count as 0, so a player who just
+got the job isn't hidden by an early bye or inactive week; at least 1 game
+played in that window). Sleeper's weekly stats (`off_snp`, `tm_off_snp`,
+`rec_tgt`) already cover every player. The window is recent on purpose: a
+new role is the signal, and it's what other managers are slow to notice. A
+player can be in this section and Dart throws at once; he's shown in this one
+only. (Rule set by Claude: age 25 is the WR peak start plus one year, as the
+labels' "young" uses; 50% / 4 targets marks a real role in the offense.)
+
 **Dart throw:** the existing `is_dart_throw` rule (24 or younger, value at or
 below the median for his position among rostered players, 60th+ percentile in
 height or weight). Free agents with no FantasyCalc value count as 0, which
@@ -82,6 +93,10 @@ passes the value test.
 ## Ranking
 - Handcuffs: yours first, by takeover points; then league, by takeover
   points. Up to 10 league handcuffs.
+- Young WRs: by targets per game over the last 3 weeks, then snap share.
+  Up to 10. The reason shows the trend: "Snaps 31% → 68% over the last 3
+  weeks, 5.7 targets a game". In the offseason (no scored weeks) the section
+  shows a note and stays empty.
 - Dart throws: trending adds first (by add count), then dynasty value, then
   the better of height/weight percentile. Up to 15.
 
@@ -117,7 +132,7 @@ get." Kept to a handful; shown under the tab title.
 
 ## API and page
 - `GET /api/warren` → `{handcuffs: {yours: [...], league: [...]},
-  darts: [...], drop: {...} | null, open_spots: int, quip: str,
+  young_wrs: [...], darts: [...], drop: {...} | null, open_spots: int, quip: str,
   notes: [str]}`. Answers 409 before a league is picked, like the other data
   routes. Computed on first request and cached on the workspace until Refresh.
 - Page: a third tab button "Warren"; content rendered on first open. Same
