@@ -11,7 +11,7 @@ from dynasty.projections import PAST_MAX_AGE, PROJ_URL, STATS_URL, _rows
 from dynasty.league import SLEEPER, LeagueState, Player, _player
 from dynasty.playerstats import is_dart_throw, position_ranks
 from dynasty.scoring import score
-from dynasty.simulate import SeasonOver, simulate
+from dynasty.simulate import SeasonOver, remaining_weeks, simulate
 
 if TYPE_CHECKING:
     from dynasty.workspace import Workspace
@@ -130,10 +130,15 @@ def _base(ws: Workspace, p: Player) -> dict:
 
 
 def young_wrs(ws: Workspace, fa: dict[str, Player], stat_rows: dict[int, list[dict]]) -> list[dict]:
-    """Free-agent WRs 25 or younger with a real role over the last 3 weeks in `stat_rows` (missed weeks count 0)."""
+    """Free-agent WRs 25 or younger with a real role over his team's last 3 games in `stat_rows` (byes skipped;
+    games he missed count 0)."""
     weeks = sorted(stat_rows)
-    recent, before = weeks[-WINDOW:], weeks[:-WINDOW]
     by_week = {w: {r["player_id"]: r["stats"] or {} for r in stat_rows[w]} for w in weeks}
+    played_by_team: dict[str, list[int]] = {}
+    for w in weeks:
+        for t in {r.get("team") for r in stat_rows[w] if (r["stats"] or {}).get("gp", 0) >= 1}:
+            if t:
+                played_by_team.setdefault(t, []).append(w)
 
     def usage(pid: str, ws_: list[int]) -> tuple[int, float, float]:
         played = shares = tgts = 0.0
@@ -147,6 +152,8 @@ def young_wrs(ws: Workspace, fa: dict[str, Player], stat_rows: dict[int, list[di
 
     rows = []
     for p in fa.values():
+        team_weeks = played_by_team.get(p.team, [])
+        recent, before = team_weeks[-WINDOW:], team_weeks[:-WINDOW]
         if p.pos != "WR" or p.age is None or p.age > WR_AGE_MAX or not recent:
             continue
         gp, share, tgt = usage(p.id, recent)
@@ -156,7 +163,7 @@ def young_wrs(ws: Workspace, fa: dict[str, Player], stat_rows: dict[int, list[di
         snaps = f"Snaps {prev:.0%} \u2192 {share:.0%}" if prev is not None else f"Snaps {share:.0%}"
         rows.append(_base(ws, p) | {
             "snap_share": share, "snap_share_before": prev, "targets_pg": tgt,
-            "reason": f"{snaps} over the last {len(recent)} weeks, {tgt:.1f} targets a game"})
+            "reason": f"{snaps} over his team's last {len(recent)} games, {tgt:.1f} targets a game"})
     rows.sort(key=lambda r: (-r["targets_pg"], -r["snap_share"]))
     return rows[:YOUNG_WRS]
 
@@ -186,10 +193,11 @@ def darts(ws: Workspace, fa: dict[str, Player], trending: dict[str, int] | None,
 
 
 def kickers(ws: Workspace, fa: dict[str, Player], proj_rows: dict[int, list[dict]]) -> list[dict]:
-    """Free-agent kickers by projected points a week (playoff weeks while any are ahead), against the owner's best."""
-    if not ws.proj:
+    """Free-agent kickers by projected points a week over `proj_rows` (its playoff weeks if any), against the
+    owner's best kicker on the same rows."""
+    if not proj_rows:
         return []
-    playoff = [w for w in ws._playoff_weeks() if w in proj_rows]
+    playoff = [w for w in sorted(proj_rows) if w >= ws.state.playoff_start]
     weeks, basis = (playoff, "playoffs") if playoff else (sorted(proj_rows), "rest of season")
     pts = {w: {r["player_id"]: score(r["stats"] or {}, ws.state.scoring) for r in proj_rows[w]} for w in weeks}
 
@@ -234,6 +242,11 @@ def suggested_drop(ws: Workspace) -> tuple[int, dict | None]:
                "reason": f"Lowest value on your bench ({v:,.0f})"}
 
 
+def upcoming_weeks(ws: Workspace) -> list[int]:
+    """Weeks not yet scored: the rest of the regular season and the fantasy playoffs."""
+    return [w for w in remaining_weeks(ws.state) if w > ws.state.last_scored_week]
+
+
 def build(ws: Workspace) -> dict:
     """Everything the Warren tab shows. Network data that fails becomes a note, not an error."""
     client, state, notes = ws.client, ws.state, []
@@ -255,14 +268,16 @@ def build(ws: Workspace) -> dict:
         notes.append("Young WRs show up once games are played.")
     shown = {r["id"] for r in cuffs["yours"] + cuffs["league"] + wrs}
     dart_rows = darts(ws, fa, trending, exclude=shown)
-    if ws.proj:
-        proj_rows = {w: _rows(client, PROJ_URL.format(season=state.season, week=w)) for w in ws.proj}
-        ks = kickers(ws, fa, proj_rows)
-    else:
-        ks = []
-        notes.append("Kicker projections come back in season.")
+    try:
+        proj_rows = {w: _rows(client, PROJ_URL.format(season=state.season, week=w)) for w in upcoming_weeks(ws)}
+    except Exception:  # projections missing only costs the kicker section
+        proj_rows = {}
+    ks = kickers(ws, fa, proj_rows)
+    if not ks and not any(proj_rows.values()):
+        proj_rows = {}
+        notes.append("No kicker projections for the weeks ahead.")
     empty = {"handcuffs": not (cuffs["yours"] or cuffs["league"]), "young WRs getting play": not wrs and scored,
-             "dart throws": not dart_rows, "kickers": not ks and ws.proj}
+             "dart throws": not dart_rows, "kickers": not ks and bool(proj_rows)}
     notes += [f"No free-agent {name} worth a spot right now." for name, is_empty in empty.items() if is_empty]
     if cuffs["league"] and not cuffs["yours"]:
         notes.insert(0, "None of your running backs has a backup on the waiver wire.")

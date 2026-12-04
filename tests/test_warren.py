@@ -15,7 +15,7 @@ def _stat_rows(ws, weeks):
 
 
 def _proj_rows(ws):
-    return {w: ws.client.get_json(pj.PROJ_URL.format(season=ws.state.season, week=w)) for w in ws.proj}
+    return {w: ws.client.get_json(pj.PROJ_URL.format(season=ws.state.season, week=w)) for w in warren.upcoming_weeks(ws)}
 
 
 def test_free_agent_pool(warren_ws):
@@ -100,8 +100,10 @@ def test_trending_down_is_a_note(warren_ws):
 def test_offseason_warren(warren_ws):
     warren_ws.last_ppg = {k: v for k, v in warren_ws.ros_ppg.items() if v}  # stand-in for last season
     warren_ws.proj = None
+    for wk in warren.upcoming_weeks(warren_ws):  # no projections published for the weeks ahead
+        warren_ws.client.routes[pj.PROJ_URL.format(season=warren_ws.state.season, week=wk)] = []
     w = warren_ws.warren()
-    assert w["kickers"] == [] and any("Kicker" in n for n in w["notes"])
+    assert w["kickers"] == [] and any("kicker projections" in n for n in w["notes"])
     yours = w["handcuffs"]["yours"]
     assert yours and all(r["odds"] is None and "title odds" not in r["reason"] for r in yours)
 
@@ -122,3 +124,19 @@ def test_value_change_is_against_a_month_ago():
 def test_note_when_none_of_your_backs_has_a_free_agent_cuff(warren_ws, monkeypatch):
     monkeypatch.setattr(warren, "handcuffs", lambda ws, fa: {"yours": [], "league": [{"id": "x", "takeover_ppg": 1}]})
     assert any("your" in n and "backup" in n for n in warren.build(warren_ws)["notes"])
+
+
+def test_young_wr_window_skips_his_bye(warren_ws):
+    rows = _stat_rows(warren_ws, [9, 10, 11, 12])
+    rows[11] = [r for r in rows[11] if r.get("team") != "NYG"]  # NYG bye in week 11
+    rows[9] = list(rows[9]) + [{"player_id": "90004", "week": 9, "team": "NYG", "player": {"position": "WR"},
+                                "stats": {"gp": 1.0, "off_snp": 45.0, "tm_off_snp": 65.0, "rec_tgt": 6.0}}]
+    r = next(r for r in young_wrs(warren_ws, _fa(warren_ws), rows) if r["id"] == "90004")
+    assert r["targets_pg"] == pytest.approx(6.0) and r["snap_share"] == pytest.approx(45 / 65)
+
+
+def test_kickers_in_the_playoffs_without_season_projections(warren_ws):
+    rows = _proj_rows(warren_ws)
+    warren_ws.proj = None  # playoffs under way: the season simulation isn't loaded
+    ks = kickers(warren_ws, _fa(warren_ws), rows)
+    assert any(r["id"] == "90007" and r["vs_mine"] > 0 for r in ks)

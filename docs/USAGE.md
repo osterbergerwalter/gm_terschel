@@ -262,7 +262,7 @@ The list loads the first time you open the tab and refreshes with **Refresh**.
   and with the backup taking over his projections.
 - **Handcuffs · around the league:** backups behind other teams' top-36 RBs,
   with what they'd score if they took over the job (up to 10).
-- **Young WRs getting play:** WRs 25 or younger who, over the last 3 weeks,
+- **Young WRs getting play:** WRs 25 or younger who, over their team's last 3 games (byes skipped),
   averaged half the offense's snaps or 4 targets a game (up to 10).
 - **Dart throws:** free agents who pass the board's dart-throw rule. Players
   Sleeper users are adding most today come first, then by value (up to 15).
