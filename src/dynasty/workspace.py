@@ -11,6 +11,7 @@ from dynasty.client import Client
 from dynasty.insights import FAIR_BAND, CalloutContext, _benefit, abe_line, callouts, fairness, recommend, share_line
 from dynasty.league import SLEEPER, LeagueState, Pick, bracket_slot_odds, load_bracket, load_league_state
 from dynasty.lineup import optimal_lineup
+from dynasty.playoffs import Lottery
 from dynasty.playerstats import (games_played, is_dart_throw, past_top_finishes, physical_percentiles, position_ranks, season_stats,
                                  usage_percentiles)
 from dynasty.projections import (PAST_MAX_AGE, PROJ_URL, STATS_URL, NoProjections, _rows, fit_residual_sd,
@@ -81,7 +82,8 @@ class Workspace:
 
     # ---------- loading ----------
     @classmethod
-    def load(cls, league_id: str, my_team: int, client: Client, nonplayoff_rule: str = "record") -> "Workspace":
+    def load(cls, league_id: str, my_team: int, client: Client, nonplayoff_rule: str = "record",
+             lottery: Lottery | None = None) -> "Workspace":
         state = load_league_state(league_id, client)
         raw = client.get_json(f"{SLEEPER}/players/nfl", max_age_s=86400)
         scored = list(range(1, state.last_scored_week + 1))
@@ -107,7 +109,7 @@ class Workspace:
                 ws.schedule = nfl_schedule(stat_rows | proj_rows)
                 ws.byes = bye_weeks(ws.schedule)
                 ws.sd = fit_residual_sd(state, scored, client)
-                ws.base_odds = simulate(state, ws.proj, ws.sd, n=SIMS, nonplayoff_rule=nonplayoff_rule)
+                ws.base_odds = simulate(state, ws.proj, ws.sd, n=SIMS, nonplayoff_rule=nonplayoff_rule, lottery=lottery)
                 ws.pick_odds = {rid: o.draft_slots for rid, o in ws.base_odds.items()}
                 for pid in {p for t in state.teams.values() for p in t.players}:
                     games = [ws.proj[w][pid] for w in weeks if ws.proj[w].get(pid, 0) > 0]
@@ -115,7 +117,7 @@ class Workspace:
         if ws.proj is None:
             ws.last_ppg = last_season_ppg(state, client)
         if not ws.pick_odds and state.last_scored_week >= state.regular_season_end:
-            ws.pick_odds = bracket_slot_odds(state, load_bracket(league_id, client), nonplayoff_rule)
+            ws.pick_odds = bracket_slot_odds(state, load_bracket(league_id, client), nonplayoff_rule, lottery)
         return ws
 
     # ---------- helpers ----------

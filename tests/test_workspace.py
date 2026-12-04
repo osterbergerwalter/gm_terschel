@@ -474,3 +474,11 @@ def test_longterm_far_pick_is_pass_but_fairness_unchanged(workspace):
     assert r["fairness"] == vars(fairness(v, pv))
     assert r["value_delta"] == pytest.approx(pv - v)
     assert r["recommendation"]["verdict"] == "pass"
+
+
+def test_workspace_applies_lottery(ws_client):
+    from dynasty.playoffs import Lottery
+
+    ws = Workspace.load(LEAGUE_ID, 5, ws_client, lottery=Lottery((1,) * 6))
+    out = [rid for rid, o in ws.base_odds.items() if o.playoffs == 0]
+    assert out and all(ws.pick_odds[rid][:6] == pytest.approx((1 / 6,) * 6) for rid in out)

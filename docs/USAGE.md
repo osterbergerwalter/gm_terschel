@@ -173,6 +173,18 @@ Click a player's name to see:
   points scored instead of record, add this to `~/.abe/settings.json`:
   `"nonplayoff_order": {"<league id>": "points"}`, or set
   `DYNASTY_NONPLAYOFF_ORDER=points`.
+- **Draft lottery:** if your non-playoff picks are drawn from a hat, add the
+  slips per team (worst team first) and how far the worst teams can fall:
+
+  ```json
+  "draft_lottery": {"<league id>": {"weights": [10, 8, 6, 4, 2, 1], "floors": [3, 4, 5]}}
+  ```
+
+  Abe assumes every pick is drawn in turn, and a team still in the hat when
+  its floor pick comes up takes it. Here the worst team can't fall below #3,
+  the next below #4, the next below #5. The list must have one entry per
+  non-playoff team, or Abe ignores it. With a lottery, even the worst team's
+  pick shows a range ("likely 1.01–1.03") until the lottery is held.
 - **Picks further out** (two or more seasons) use FantasyCalc's single value
   for that year and round.
 - **Long-term judgment:** when Abe decides whether a Long-term deal helps
