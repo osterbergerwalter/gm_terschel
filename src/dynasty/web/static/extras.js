@@ -20,7 +20,9 @@ document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("cli
   document.querySelectorAll(".tabs button").forEach((x) => x.classList.toggle("on", x === b));
   $("#tab-players").hidden = b.dataset.tab !== "players";
   $("#tab-map").hidden = b.dataset.tab !== "map";
+  $("#tab-warren").hidden = b.dataset.tab !== "warren";
   if (b.dataset.tab === "map") loadMap();
+  if (b.dataset.tab === "warren") loadWarren();
 }));
 
 // ---------- league map ----------

@@ -104,3 +104,21 @@ def test_offseason_warren(warren_ws):
     assert w["kickers"] == [] and any("Kicker" in n for n in w["notes"])
     yours = w["handcuffs"]["yours"]
     assert yours and all(r["odds"] is None and "title odds" not in r["reason"] for r in yours)
+
+
+@pytest.mark.parametrize("n,want", [(1, "1st"), (2, "2nd"), (3, "3rd"), (11, "11th"), (12, "12th"), (13, "13th"),
+                                    (21, "21st"), (62, "62nd"), (83, "83rd"), (87, "87th")])
+def test_ordinal(n, want):
+    assert warren._ordinal(n) == want
+
+
+def test_value_change_is_against_a_month_ago():
+    assert warren._month_change(173, -664) == "down 79% this month"  # was 837
+    assert warren._month_change(234, 80) == "up 52% this month"      # was 154
+    assert warren._month_change(29, 29) == "new to the market this month"
+    assert warren._month_change(500, 0) == ""
+
+
+def test_note_when_none_of_your_backs_has_a_free_agent_cuff(warren_ws, monkeypatch):
+    monkeypatch.setattr(warren, "handcuffs", lambda ws, fa: {"yours": [], "league": [{"id": "x", "takeover_ppg": 1}]})
+    assert any("your" in n and "backup" in n for n in warren.build(warren_ws)["notes"])

@@ -250,6 +250,30 @@ trade is always between you and one other team.
 projections and schedule call-outs show "unavailable". Win-now mode then uses
 last season's points per game, and says so.
 
+### Find bargains on the waiver wire (Warren tab)
+
+Warren is Abe's value hunter. Open the **Warren** tab to see free agents
+(players on no roster in your league) worth a roster spot. Every row says why.
+The list loads the first time you open the tab and refreshes with **Refresh**.
+
+- **Handcuffs · yours:** the backup RB (second on his NFL team's depth chart)
+  behind one of your running backs. For backs in your starting lineup, Warren
+  shows your title odds if that starter missed the rest of the season, without
+  and with the backup taking over his projections.
+- **Handcuffs · around the league:** backups behind other teams' top-36 RBs,
+  with what they'd score if they took over the job (up to 10).
+- **Young WRs getting play:** WRs 25 or younger who, over the last 3 weeks,
+  averaged half the offense's snaps or 4 targets a game (up to 10).
+- **Dart throws:** free agents who pass the board's dart-throw rule. Players
+  Sleeper users are adding most today come first, then by value (up to 15).
+- **Kickers:** projected points a week over the playoff weeks (or the rest of
+  the season), compared with your kicker (up to 5).
+- **Suggested drop:** if your roster is full, your lowest-value player who
+  isn't in your best lineup, on taxi or on IR.
+
+Click a name to open his profile. Free agents can't be added to a trade; pick
+them up in Sleeper.
+
 ## 3. Terminal commands
 
 Playoff and title odds for every team:

@@ -31,6 +31,11 @@ discuss before building. Bigger items get their own design and plan in
   start), with a likely slot range, and picks counted 10% less per year in
   Long-term judgment. See `superpowers/specs/2026-12-03-pick-projections-design.md`.
 
+- **Warren (waiver wire):** a tab of free agents worth a roster spot:
+  handcuffs (yours first, with title odds), young WRs getting play, dart
+  throws, kickers, and a suggested drop. See
+  `superpowers/specs/2026-12-03-warren-waiver-wire-design.md`.
+
 ## Next up
 
 ### 1. Trade workspace milestone 2: alternatives
@@ -89,9 +94,7 @@ a dynasty league:
    the 10% fairness band. (One worked example is in `backtests/`.)
 6. **Athletic testing.** Add 40 time, size and RAS-style scores to the
    physical profile once there's a reliable free source.
-7. **Free agents and waivers.** Add unrostered players to the board, with an
-   in-season "best pickup for my lineup" list.
-8. **Notifications.** A weekly note on market movers among your players and
+7. **Notifications.** A weekly note on market movers among your players and
    targets (value trend at or past ±5%).
 
 ## Ground rules that carry forward

@@ -25,7 +25,7 @@
   <main class="layout">
     <section class="left">
       <div class="tabs" role="tablist">
-        <button data-tab="players" class="on">Players</button><button data-tab="map">League map</button>
+        <button data-tab="players" class="on">Players</button><button data-tab="map">League map</button><button data-tab="warren">Warren</button>
       </div>
       <div id="tab-players" class="tabpane">
       <div class="filters">
@@ -55,6 +55,10 @@
           <tbody></tbody>
         </table>
       </div>
+      </div>
+      <div id="tab-warren" class="tabpane warren" hidden>
+        <div class="warren-head"><h3>Warren <small class="tagline">bargains on your wire</small></h3><p id="warren-quip" class="muted"></p><p id="warren-roster"></p></div>
+        <div id="warren-body" class="table-wrap"><p class="muted">Warren is shopping…</p></div>
       </div>
       <div id="tab-map" class="tabpane" hidden>
         <label class="map-view">View
@@ -131,5 +135,6 @@
   <script src="/static/setup.js"></script>
   <script src="/static/app.js"></script>
   <script src="/static/extras.js"></script>
+  <script src="/static/warren.js"></script>
 </body>
 </html>

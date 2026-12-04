@@ -179,3 +179,10 @@ span.heat { padding: 0 4px; }
 .tag.stud-was { color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .tag.starter { color: var(--text); background: color-mix(in srgb, var(--accent) 28%, transparent); }
 .tag.warn { color: var(--warn); background: color-mix(in srgb, var(--warn) 14%, transparent); }
+
+/* Warren tab */
+.warren-head h3 { margin: 4px 0 0; }
+.warren-head p { margin: 2px 0 6px; }
+.warren h4 { margin: 14px 0 4px; }
+.warren-table td { vertical-align: top; }
+.warren .reason { font-size: 12px; margin-top: 2px; white-space: normal; }

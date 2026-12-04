@@ -109,6 +109,22 @@ def handcuffs(ws: Workspace, fa: dict[str, Player]) -> dict[str, list[dict]]:
     return {"yours": sorted(yours, key=key), "league": sorted(league, key=key)[:LEAGUE_CUFFS]}
 
 
+def _ordinal(n: int) -> str:
+    suffix = "th" if 10 <= n % 100 <= 20 else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
+    return f"{n}{suffix}"
+
+
+def _month_change(value: float, trend30: float) -> str:
+    """Value change against 30 days ago (not against today's value, which overstates drops for cheap players)."""
+    if not trend30:
+        return ""
+    before = value - trend30
+    if before <= 0:
+        return "new to the market this month"
+    change = trend30 / before
+    return f"{'up' if change > 0 else 'down'} {abs(change):.0%} this month"
+
+
 def _base(ws: Workspace, p: Player) -> dict:
     return {"id": p.id, "name": p.name, "pos": p.pos, "nfl_team": p.team, "age": p.age, "labels": fa_labels(ws, p)}
 
@@ -155,10 +171,12 @@ def darts(ws: Workspace, fa: dict[str, Player], trending: dict[str, int] | None,
         h, w = ws.pct.get(p.id, (None, None))
         adds = (trending or {}).get(p.id, 0)
         value, trend = ws.values.get(p.id, 0.0), ws._trend_pct(p.id)
-        size = (f"{h:.0f}th percentile height" if (h or 0) >= (w or 0) else f"{w:.0f}th percentile weight")
+        size = (f"{_ordinal(round(h))} percentile height" if (h or 0) >= (w or 0)
+                else f"{_ordinal(round(w))} percentile weight")
         parts = [f"{p.age:.0f}, {size} for {'an' if p.pos == 'RB' else 'a'} {p.pos}"]
         if value:
-            parts.append(f"value {value:,.0f}" + (f" ({trend:+.0%} this month)" if trend else ""))
+            change = _month_change(value, ws.market.get(p.id, {}).get("trend30", 0.0))
+            parts.append(f"value {value:,.0f}" + (f" ({change})" if change else ""))
         if adds:
             parts.append(f"added in {adds:,} leagues today")
         rows.append(_base(ws, p) | {"value": value, "trend_pct": trend, "height_pct": h, "weight_pct": w,
@@ -246,6 +264,8 @@ def build(ws: Workspace) -> dict:
     empty = {"handcuffs": not (cuffs["yours"] or cuffs["league"]), "young WRs getting play": not wrs and scored,
              "dart throws": not dart_rows, "kickers": not ks and ws.proj}
     notes += [f"No free-agent {name} worth a spot right now." for name, is_empty in empty.items() if is_empty]
+    if cuffs["league"] and not cuffs["yours"]:
+        notes.insert(0, "None of your running backs has a backup on the waiver wire.")
     spots, drop = suggested_drop(ws)
     ids = sorted(shown | {r["id"] for r in dart_rows + ks})
     return {"handcuffs": cuffs, "young_wrs": wrs, "darts": dart_rows, "kickers": ks, "drop": drop,
