@@ -13,8 +13,8 @@ its reason, and nothing is dressed up as better than it is.
 
 ## Goals
 - A **Warren** tab next to Players and League map listing unrostered
-  players in three sections: **Handcuffs**, **Young WRs getting play** and
-  **Dart throws**, each player with a one-line reason.
+  players in four sections: **Handcuffs**, **Young WRs getting play**,
+  **Dart throws** and **Kickers**, each player with a one-line reason.
 - Handcuffs to the owner's own starters come first, then handcuffs to other
   teams' starters.
 - A suggested drop, so the owner sees what each pickup costs.
@@ -22,7 +22,7 @@ its reason, and nothing is dressed up as better than it is.
 ## Non-goals (v1)
 - FAAB bid advice, waiver priority, or placing claims in Sleeper (Abe never
   writes to Sleeper).
-- Kickers and team defenses. A full "every free agent" board.
+- Team defenses. A full "every free agent" board.
 - WR/TE handcuffs (the existing `handcuff` label is RB depth 2 only).
 
 ## Anti-goals
@@ -68,6 +68,17 @@ new role is the signal, and it's what other managers are slow to notice. A
 player can be in this section and Dart throws at once; he's shown in this one
 only. (Rule set by Claude: age 25 is the WR peak start plus one year, as the
 labels' "young" uses; 50% / 4 targets marks a real role in the offense.)
+
+**Kicker:** a free-agent K with an NFL team (owner added kickers after
+approving the design). His number is his projected points per game over the
+playoff weeks while any are ahead, otherwise over the rest of the season
+(weeks with a 0 projection, e.g. byes, left out), from Sleeper's weekly
+projections scored with the league's settings. The row compares him with the
+owner's best rostered kicker on the same number: "+1.8 a week over
+{your K}". Up to 5, best first. Out of season there are no projections, so
+the section shows a note and stays empty. A second kicker on the bench has no
+dynasty value, so he's the usual suggested drop; the drop rule is unchanged.
+(Rule set by Claude.)
 
 **Dart throw:** the existing `is_dart_throw` rule (24 or younger, value at or
 below the median for his position among rostered players, 60th+ percentile in
@@ -132,7 +143,7 @@ get." Kept to a handful; shown under the tab title.
 
 ## API and page
 - `GET /api/warren` → `{handcuffs: {yours: [...], league: [...]},
-  young_wrs: [...], darts: [...], drop: {...} | null, open_spots: int, quip: str,
+  young_wrs: [...], darts: [...], kickers: [...], drop: {...} | null, open_spots: int, quip: str,
   notes: [str]}`. Answers 409 before a league is picked, like the other data
   routes. Computed on first request and cached on the workspace until Refresh.
 - Page: a third tab button "Warren"; content rendered on first open. Same
