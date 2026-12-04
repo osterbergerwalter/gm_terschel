@@ -63,6 +63,7 @@ class LeagueState:
     league_type: int = 2   # Sleeper settings.type: 0 redraft, 1 keeper, 2 dynasty
     n_teams: int = 12
     playoff_teams: int = 6
+    roster_size: int = 0   # every roster spot (starters and bench), not taxi or IR
 
     @property
     def regular_season_end(self) -> int:
@@ -163,6 +164,7 @@ def load_league_state(league_id: str, client: Client) -> LeagueState:
         last_scored_week=last_scored,
         playoff_start=playoff_start,
         slots=[s for s in league["roster_positions"] if s != "BN"],
+        roster_size=len(league["roster_positions"]),
         scoring={k: float(v) for k, v in league["scoring_settings"].items()},
         teams=teams,
         players=players,

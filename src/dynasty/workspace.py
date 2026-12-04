@@ -79,6 +79,7 @@ class Workspace:
     byes: dict = field(default_factory=dict)
     allowed: dict = field(default_factory=dict)
     _base_odds_by_n: dict = field(default_factory=dict, repr=False)
+    client: Client | None = field(default=None, repr=False)
 
     # ---------- loading ----------
     @classmethod
@@ -93,6 +94,7 @@ class Workspace:
             pct=physical_percentiles(raw),
             stats=season_stats(state, client, scored),
             history=games_played(client, list(range(state.season - HISTORY_SEASONS, state.season))),
+            client=client,
         )
         ws.past_top = past_top_finishes(client, list(range(state.season - HISTORY_SEASONS, state.season)), state)
         stat_rows = {w: _rows(client, STATS_URL.format(season=state.season, week=w), PAST_MAX_AGE) for w in scored}
