@@ -3,7 +3,7 @@ from dynasty.categories import player_labels
 
 def labels(**kw):
     base = dict(pos="WR", age=25.0, depth=1, trend_pct=0.0, weekly=[], prod_rank=None,
-                value_rank=None, games=None, years_exp=3, season=2026, past_top=None)
+                value_rank=None, games=None, years_exp=3, season=2026, past_top=None, starts=None)
     return player_labels(**(base | kw))
 
 
@@ -130,3 +130,21 @@ def test_underperforming_trails_his_projection_rank():
     assert "underperforming" not in labels(ppg_rank=20, ros_rank=5, weekly=played[:5])  # too few games
     assert "underperforming" not in labels(pos="K", ppg_rank=20, ros_rank=1, weekly=played)
     assert "outperforming" not in labels(ppg_rank=20, ros_rank=5, weekly=played)
+
+
+def test_backup_qb_by_depth_chart_or_few_recent_starts():
+    assert "backup_qb" in labels(pos="QB", depth=2)
+    assert "backup_qb" in labels(pos="QB", depth=1, starts={2024: 5, 2025: 1})
+    assert "backup_qb" not in labels(pos="QB", depth=1, starts={2024: 5, 2025: 8})
+    assert "backup_qb" not in labels(pos="QB", depth=1, starts={2023: 17, 2024: 0, 2025: 10})  # IR year, then started
+    assert "backup_qb" not in labels(pos="QB", depth=1, starts={})  # no start data: trust the depth chart
+    # Sleeper's depth chart is unreliable for QBs (it has listed Lamar Jackson as QB2): starts win when known
+    assert "backup_qb" not in labels(pos="QB", depth=2, starts={2024: 17, 2025: 13})
+    assert "backup_qb" not in labels(pos="RB", depth=2)
+
+
+def test_backup_qbs_are_not_injury_risks():
+    bench_years = {2023: 4, 2024: 8, 2025: 6}
+    assert "injury_risk" in labels(pos="QB", depth=1, games=bench_years, years_exp=8)
+    out = labels(pos="QB", depth=1, games=bench_years, years_exp=8, starts={2023: 3, 2024: 5, 2025: 1})
+    assert "backup_qb" in out and "injury_risk" not in out

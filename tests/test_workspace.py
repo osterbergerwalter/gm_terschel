@@ -482,3 +482,70 @@ def test_workspace_applies_lottery(ws_client):
     ws = Workspace.load(LEAGUE_ID, 5, ws_client, lottery=Lottery((1,) * 6))
     out = [rid for rid, o in ws.base_odds.items() if o.playoffs == 0]
     assert out and all(ws.pick_odds[rid][:6] == pytest.approx((1 / 6,) * 6) for rid in out)
+
+
+def test_hurt_marker_levels():
+    from dynasty.workspace import hurt_marker
+
+    assert hurt_marker(None, None, False) is None
+    assert hurt_marker("Questionable", "Ankle", False) == {"status": "Questionable", "body_part": "Ankle", "ir": False, "level": "maybe"}
+    for status in ("Out", "IR", "PUP", "Doubtful", "Sus"):
+        assert hurt_marker(status, None, False)["level"] == "out", status
+    # In an IR slot but healthy again: tag only, no cross.
+    assert hurt_marker(None, None, True) == {"status": None, "body_part": None, "ir": True, "level": None}
+
+
+def test_board_and_profile_mark_injuries(workspace):
+    rows = {r["id"]: r for r in workspace.board()}
+    reserve = {pid for t in workspace.state.teams.values() for pid in t.reserve if pid in rows}
+    assert reserve and all(rows[pid]["hurt"]["ir"] for pid in reserve)
+    healthy = [r for pid, r in rows.items() if pid not in reserve and not workspace.state.players[pid].injury]
+    assert healthy and all(r["hurt"] is None for r in healthy)
+    q = next(r for r in rows.values() if workspace.state.players[r["id"]].injury == "Questionable")
+    assert q["hurt"]["level"] == "maybe"
+    o = next(r for r in rows.values() if workspace.state.players[r["id"]].injury == "Out")
+    assert o["hurt"]["level"] == "out"
+    assert workspace.profile(o["id"])["hurt"] == o["hurt"]
+    ev = workspace.profile(o["id"])["equal_value"]
+    assert all("hurt" in r for r in ev["same_pos"] + ev["other_pos"])
+
+
+def test_profile_kicking_only_for_kickers(workspace):
+    k = next(r for r in workspace.board() if r["pos"] == "K")
+    kick = workspace.profile(k["id"])["kicking"]
+    assert kick["gp"] > 0 and kick["home"]["roof"] in {"dome", "retractable", "open"}
+    assert 0 <= kick["indoor_played"] <= 1 and 0 <= kick["indoor_left"] <= 1
+    assert set(kick["buckets"]) == {"0-39", "40-49", "50-59", "50+", "60+"}
+    assert kick["team"] is not None  # fixture rows drop fga/xpa, so the rank itself is tested in test_kickers
+    assert workspace.profile(_id(workspace, "Tony Pollard"))["kicking"] is None
+
+
+def test_workspace_survives_missing_schedule(ws_client):
+    from dynasty.client import DataError
+    from dynasty.kickers import SCHEDULE_URL
+
+    class NoSchedule(type(ws_client)):
+        def get_json(self, url, max_age_s=3600):
+            if url == SCHEDULE_URL.format(season=2026):
+                raise DataError("down")
+            return super().get_json(url, max_age_s)
+
+    ws = Workspace.load(LEAGUE_ID, 5, NoSchedule(ws_client.routes))
+    k = next(r for r in ws.board() if r["pos"] == "K")
+    assert ws.profile(k["id"])["kicking"]["indoor_left"] is None
+
+
+def test_kickers_get_dynasty_value(workspace):
+    from tests.test_kickers import _k
+
+    ks = [r["id"] for r in workspace.board() if r["pos"] == "K"]
+    good = _k(10, 30, 30, 30, {"0-39": (12, 12), "40-49": (8, 8), "50-59": (8, 9), "60+": (1, 1)})
+    meh = _k(10, 18, 18, 17, {"0-39": (8, 9), "40-49": (4, 6), "50-59": (1, 3), "60+": (0, 0)})
+    # The fixture's stat rows drop attempts, so give every kicker real-looking totals.
+    workspace.kickers = {pid: (good if i == 0 else meh) for i, pid in enumerate(ks)}
+    for pid in ks:
+        workspace.values.pop(pid, None)
+    workspace._value_kickers()
+    assert workspace.values[ks[0]] > 0 and min(workspace.values[pid] for pid in ks[1:]) == 0
+    kv = workspace.profile(ks[0])["kicking"]["value"]
+    assert kv["expected_ppg"] > kv["replacement"] and kv["value"] == pytest.approx(workspace.values[ks[0]])

@@ -54,6 +54,11 @@ Options: `--port 9000`, `--no-open` (don't open a browser tab), `--refresh`.
   and **SUPER FLEX** (QB/RB/WR/TE). With none selected, every position shows.
 - **Labels** show next to a player's name, and the label menu filters the
   board to one of them. Hover or tap a label for its rule.
+- **Injuries** show next to a player's name everywhere (board, profile,
+  trade, offers): an orange ✚ means he might play (Questionable), a red ✚
+  means he won't (Out, Doubtful, IR, PUP, suspended). A red **IR** tag means
+  he sits in his fantasy team's IR slot. Hover or tap the ✚ for the status
+  and body part.
   - **Stud**: top 6 at his position by both dynasty value and production
     (rest-of-season projection, or points per game out of season).
   - **Starter**: produces well enough to be in a starting lineup in your
@@ -85,9 +90,15 @@ Options: `--port 9000`, `--no-open` (don't open a browser tab), `--refresh`.
   - **Aging vet**: past his position's usual peak (QB 33, RB 26, WR 28, TE 29).
   - **Injury risk**: missed 5+ games in at least 2 of his last 3 seasons, or
     10+ in one of them other than his rookie year (rookie backups often sit
-    healthy). QB/RB/WR/TE only.
+    healthy). QB/RB/WR/TE only, and never backup QBs.
   - **Handcuff**: second RB on his NFL team's depth chart.
   - **Rookie**: in his first NFL season.
+  - **Backup QB**: fewer than 8 starts in each of his last 2 seasons. For a
+    rookie, QB2 or lower on his depth chart (Sleeper's QB depth chart is too
+    often wrong to use otherwise).
+  - **Big leg** (kickers): averages 0.6+ made 50+ yard field goals per game
+    (4+ games), about 10 a season.
+  - **Indoor kicker**: his home stadium has a dome or a retractable roof.
 - **Hide mine** hides your own players.
 - **PO/g** is the projected points per game in your fantasy playoff weeks
   (blank out of season).
@@ -110,6 +121,24 @@ Click a player's name to see:
   weekly actual-vs-projected chart. Snap share, carries and targets also show
   a percentile against rostered players at the same position with 3 or more
   games.
+- Kicking (kickers only): field goals made and tried by distance (under 40,
+  40–49, 50+, 60+) with tries per game, extra point accuracy, missed kicks
+  per game (each costs a point), longest make, home stadium (dome,
+  retractable roof or open air, and Denver's altitude), the share of games
+  under a roof so far and in the rest of the season, and his NFL team's kick
+  share: of its scoring trips, the share that ended in a field goal try,
+  ranked among the 32 teams. This season's games, or last season before week 1.
+- Kicker value: FantasyCalc doesn't value kickers, so Abe does. It expects
+  points per game from his tries per game, distance mix and accuracy at each
+  distance (pulled toward the league average when he has few games, so a hot
+  month doesn't count fully), scored with your league's kicker points, plus a
+  small accuracy boost (3 points of FG% per season of games) when more of his
+  remaining games are indoors than so far. His value is the points per game
+  above the last starting kicker (the 12th best in a 12-team, 1-K league),
+  times 435: about what this league's veteran RB, WR and TE starters are worth
+  per point per game above their last starter. Below that kicker he's worth 0,
+  since one as good is on waivers. In December 2026 the best kicker came out
+  near 560, a bit under a 2027 4th. Leagues without a K slot keep kickers at 0.
 - Schedule: rest-of-year and playoff-weeks difficulty (1 = hardest of 32,
   shaded red for hard and green for easy), and
   the bye week if it's still ahead, plus his opponents in your playoff weeks.

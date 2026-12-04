@@ -179,6 +179,10 @@ span.heat { padding: 0 4px; }
 .tag.stud-was { color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .tag.starter { color: var(--text); background: color-mix(in srgb, var(--accent) 28%, transparent); }
 .tag.warn { color: var(--warn); background: color-mix(in srgb, var(--warn) 14%, transparent); }
+.hurt { margin-left: 4px; font-size: 12px; font-weight: 700; cursor: help; }
+.hurt.out { color: var(--bad); }
+.hurt.maybe { color: var(--warn); }
+.tag.ir { color: #fff; background: var(--bad); font-weight: 600; cursor: help; }
 
 /* Warren tab */
 .warren-head h3 { margin: 4px 0 0; }

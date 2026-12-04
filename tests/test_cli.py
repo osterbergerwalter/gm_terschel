@@ -5,6 +5,7 @@ from dynasty import cli
 from dynasty.league import load_league_state
 from dynasty.projections import SEASON_STATS_URL
 from dynasty.values import FANTASYCALC_URL
+from dynasty.kickers import SCHEDULE_URL
 from tests.conftest import LEAGUE_ID, FakeClient, league_routes, load, proj_routes
 
 runner = CliRunner()
@@ -100,6 +101,7 @@ def test_web_command_builds_app(fake, monkeypatch):
     from dynasty.values import FANTASYCALC_URL
 
     fake.routes[FANTASYCALC_URL] = load("fantasycalc.json")
+    fake.routes[SCHEDULE_URL.format(season=2026)] = load("schedule_2026.json")
     calls = {}
     monkeypatch.setattr(uvicorn, "run", lambda app, host, port, **kw: calls.update(host=host, port=port, app=app))
     monkeypatch.setattr(webbrowser, "open", lambda url: calls.update(url=url))
@@ -130,6 +132,7 @@ def test_abe_uses_saved_league(fake, monkeypatch, tmp_path):
     monkeypatch.delenv("DYNASTY_LEAGUE_ID", raising=False)
     monkeypatch.delenv("DYNASTY_TEAM", raising=False)
     fake.routes[FANTASYCALC_URL] = load("fantasycalc.json")
+    fake.routes[SCHEDULE_URL.format(season=2026)] = load("schedule_2026.json")
     save_settings({"league_id": LEAGUE_ID, "roster_id": 5})
     calls = _serve_spy(monkeypatch)
     r = runner.invoke(cli.abe_app, ["--no-open"])
