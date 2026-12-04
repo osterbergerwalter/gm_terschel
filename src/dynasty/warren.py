@@ -6,6 +6,8 @@ import copy
 from typing import TYPE_CHECKING
 
 from dynasty.categories import RELEVANT, player_labels
+from dynasty.insights import warren_line
+from dynasty.projections import PAST_MAX_AGE, PROJ_URL, STATS_URL, _rows
 from dynasty.league import SLEEPER, LeagueState, Player, _player
 from dynasty.playerstats import is_dart_throw, position_ranks
 from dynasty.scoring import score
@@ -192,3 +194,59 @@ def kickers(ws: Workspace, fa: dict[str, Player], proj_rows: dict[int, list[dict
         rows.append(_base(ws, p) | {"ppg": v, "basis": basis, "vs_mine": diff, "reason": reason + "."})
     rows.sort(key=lambda r: -r["ppg"])
     return rows[:KICKERS]
+
+
+def suggested_drop(ws: Workspace) -> tuple[int, dict | None]:
+    """(open roster spots, the drop to make room or None). The drop is the owner's lowest-value player outside
+    his best lineup, taxi and IR; ties go to the oldest."""
+    from dynasty.workspace import starter_points
+
+    team = ws.state.teams[ws.my_team]
+    active = [p for p in team.players if p not in team.taxi and p not in team.reserve]
+    spots = max(0, ws.state.roster_size - len(active))
+    if spots:
+        return spots, None
+    lineup = set(starter_points(ws.state, ws.my_team, ws._rank_pts())[1])
+    bench = [p for p in active if p not in lineup and p in ws.state.players]
+    if not bench:
+        return 0, None
+    pid = min(bench, key=lambda p: (ws.values.get(p, 0.0), -(ws.state.players[p].age or 0)))
+    p, v = ws.state.players[pid], ws.values.get(pid, 0.0)
+    return 0, {"id": pid, "name": p.name, "pos": p.pos, "value": v,
+               "reason": f"Lowest value on your bench ({v:,.0f})"}
+
+
+def build(ws: Workspace) -> dict:
+    """Everything the Warren tab shows. Network data that fails becomes a note, not an error."""
+    client, state, notes = ws.client, ws.state, []
+    fa = free_agents(client.get_json(f"{SLEEPER}/players/nfl", max_age_s=86400), state)
+    ws.free_agent_players = fa
+    try:
+        trending = {r["player_id"]: int(r.get("count") or 0)
+                    for r in client.get_json(TRENDING_URL, max_age_s=3600)}
+    except Exception:  # any failure here only costs the trending order
+        trending = None
+        notes.append("Couldn't reach Sleeper's trending list, so dart throws aren't ordered by adds.")
+    cuffs = handcuffs(ws, fa)
+    scored = list(range(1, state.last_scored_week + 1))
+    if scored:
+        stat_rows = {w: _rows(client, STATS_URL.format(season=state.season, week=w), PAST_MAX_AGE) for w in scored}
+        wrs = young_wrs(ws, fa, stat_rows)
+    else:
+        wrs = []
+        notes.append("Young WRs show up once games are played.")
+    shown = {r["id"] for r in cuffs["yours"] + cuffs["league"] + wrs}
+    dart_rows = darts(ws, fa, trending, exclude=shown)
+    if ws.proj:
+        proj_rows = {w: _rows(client, PROJ_URL.format(season=state.season, week=w)) for w in ws.proj}
+        ks = kickers(ws, fa, proj_rows)
+    else:
+        ks = []
+        notes.append("Kicker projections come back in season.")
+    empty = {"handcuffs": not (cuffs["yours"] or cuffs["league"]), "young WRs getting play": not wrs and scored,
+             "dart throws": not dart_rows, "kickers": not ks and ws.proj}
+    notes += [f"No free-agent {name} worth a spot right now." for name, is_empty in empty.items() if is_empty]
+    spots, drop = suggested_drop(ws)
+    ids = sorted(shown | {r["id"] for r in dart_rows + ks})
+    return {"handcuffs": cuffs, "young_wrs": wrs, "darts": dart_rows, "kickers": ks, "drop": drop,
+            "open_spots": spots, "quip": warren_line("|".join(ids)), "notes": notes}

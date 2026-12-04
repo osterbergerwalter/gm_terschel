@@ -3,7 +3,7 @@ import pytest
 from dynasty import warren
 from dynasty.league import SLEEPER
 from dynasty import projections as pj
-from dynasty.warren import darts, fa_labels, free_agents, handcuffs, kickers, young_wrs
+from dynasty.warren import TRENDING_URL, darts, fa_labels, free_agents, handcuffs, kickers, suggested_drop, young_wrs
 
 
 def _fa(ws):
@@ -69,3 +69,38 @@ def test_kickers_beat_mine(warren_ws):
     k = next(r for r in rows if r["id"] == "90007")
     assert k["basis"] == "playoffs" and k["vs_mine"] > 0
     assert "over Brandon McManus" in k["reason"] and len(rows) <= 5
+
+
+def test_drop_when_full(warren_ws):
+    spots, drop = suggested_drop(warren_ws)
+    assert spots == 0 and drop["name"] == "Zachariah Branch" and "Lowest value on your bench" in drop["reason"]
+
+
+def test_open_spot_means_no_drop(warren_ws):
+    _, drop = suggested_drop(warren_ws)
+    warren_ws.state.teams[5].players.remove(drop["id"])
+    assert suggested_drop(warren_ws) == (1, None)
+
+
+def test_warren_payload_cached(warren_ws):
+    w = warren_ws.warren()
+    assert set(w) == {"handcuffs", "young_wrs", "darts", "kickers", "drop", "open_spots", "quip", "notes"}
+    assert warren_ws.warren() is w and w["quip"]
+    shown = [r["id"] for r in w["handcuffs"]["yours"] + w["handcuffs"]["league"] + w["young_wrs"] + w["darts"]]
+    assert len(shown) == len(set(shown))  # each player in one section
+    assert {"90001", "90004", "90006", "90007"} <= set(shown) | {r["id"] for r in w["kickers"]}
+
+
+def test_trending_down_is_a_note(warren_ws):
+    del warren_ws.client.routes[TRENDING_URL]
+    w = warren_ws.warren()
+    assert w["darts"] and "trending" in " ".join(w["notes"])
+
+
+def test_offseason_warren(warren_ws):
+    warren_ws.last_ppg = {k: v for k, v in warren_ws.ros_ppg.items() if v}  # stand-in for last season
+    warren_ws.proj = None
+    w = warren_ws.warren()
+    assert w["kickers"] == [] and any("Kicker" in n for n in w["notes"])
+    yours = w["handcuffs"]["yours"]
+    assert yours and all(r["odds"] is None and "title odds" not in r["reason"] for r in yours)

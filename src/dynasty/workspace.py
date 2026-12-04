@@ -9,7 +9,7 @@ from statistics import mean, median
 from dynasty.categories import AGE_CURVES, player_labels
 from dynasty.client import Client
 from dynasty.insights import FAIR_BAND, CalloutContext, _benefit, abe_line, callouts, fairness, recommend, share_line
-from dynasty.league import SLEEPER, LeagueState, Pick, bracket_slot_odds, load_bracket, load_league_state
+from dynasty.league import SLEEPER, LeagueState, Pick, Player, bracket_slot_odds, load_bracket, load_league_state
 from dynasty.lineup import optimal_lineup
 from dynasty.playoffs import Lottery
 from dynasty.playerstats import (games_played, is_dart_throw, past_top_finishes, physical_percentiles, position_ranks, season_stats,
@@ -80,6 +80,8 @@ class Workspace:
     allowed: dict = field(default_factory=dict)
     _base_odds_by_n: dict = field(default_factory=dict, repr=False)
     client: Client | None = field(default=None, repr=False)
+    free_agent_players: dict[str, Player] = field(default_factory=dict, repr=False)  # filled by warren()
+    _warren: dict | None = field(default=None, repr=False)
 
     # ---------- loading ----------
     @classmethod
@@ -414,6 +416,15 @@ class Workspace:
             "value_delta": value_delta,
             "ppg_delta": ppg_delta,
         }
+
+    # ---------- Warren ----------
+    def warren(self) -> dict:
+        """Free agents worth a roster spot; built on first call, then cached until Refresh builds a new workspace."""
+        if self._warren is None:
+            from dynasty.warren import build
+
+            self._warren = build(self)
+        return self._warren
 
     # ---------- trade finder ----------
     def _base_title(self, sims: int) -> float:
