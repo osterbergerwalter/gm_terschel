@@ -10,7 +10,8 @@ from dynasty.categories import AGE_CURVES, player_labels
 from dynasty.client import Client, DataError
 from dynasty.insights import FAIR_BAND, CalloutContext, _benefit, abe_line, callouts, fairness, recommend, share_line
 from dynasty.league import SLEEPER, LeagueState, Pick, bracket_slot_odds, load_bracket, load_league_state
-from dynasty.kickers import SCHEDULE_URL, kicker_labels, kicker_profile, kicker_stats, team_kicking, venues
+from dynasty.kickers import (MIN_GP, SCHEDULE_URL, expected_ppg, indoor_share, kicker_labels, kicker_profile, kicker_stats,
+                             kicker_values, league_baseline, team_kicking, venues)
 from dynasty.lineup import optimal_lineup
 from dynasty.playerstats import (games_played, games_started, is_dart_throw, past_top_finishes, physical_percentiles, position_ranks, season_stats,
                                  usage_percentiles)
@@ -97,6 +98,7 @@ class Workspace:
     kickers: dict = field(default_factory=dict)  # kicker id -> range and accuracy (kickers.kicker_stats)
     team_kicks: dict = field(default_factory=dict)  # NFL team -> how often it kicks (kickers.team_kicking)
     venues: dict = field(default_factory=dict)  # NFL team -> week -> home team of that game
+    kicker_value: dict = field(default_factory=dict)  # kicker id -> expected points, replacement, value
     _base_odds_by_n: dict = field(default_factory=dict, repr=False)
 
     # ---------- loading ----------
@@ -126,6 +128,7 @@ class Workspace:
             ws.venues = venues(client.get_json(SCHEDULE_URL.format(season=state.season), max_age_s=86400))
         except DataError:
             ws.venues = {}  # no schedule yet: kicker profiles skip the indoor share
+        ws._value_kickers()
         if in_season(state):
             weeks = remaining_weeks(state)
             try:
@@ -149,6 +152,29 @@ class Workspace:
         return ws
 
     # ---------- helpers ----------
+    def _kick_weeks(self) -> tuple[list[int], list[int]]:
+        return list(range(1, self.state.last_scored_week + 1)), remaining_weeks(self.state) if in_season(self.state) else []
+
+    def _value_kickers(self) -> None:
+        """FantasyCalc doesn't value kickers: give each one points above the league's last
+        starting kicker (kickers.kicker_values). Leagues without a K slot leave them at 0."""
+        starters = self.state.n_teams * sum(s == "K" for s in self.state.slots)
+        if not starters or not self.kickers:
+            return
+        league, (played, left) = league_baseline(self.kickers), self._kick_weeks()
+
+        def shift(pid: str) -> float:
+            team = self.state.players[pid].team if pid in self.state.players else None
+            a, b = (indoor_share(team, played, self.venues), indoor_share(team, left, self.venues)) if team else (None, None)
+            return b - a if a is not None and b is not None else 0.0
+
+        ppg = {pid: expected_ppg(k, league, self.state.scoring, shift(pid)) for pid, k in self.kickers.items()}
+        pool = {pid for pid, k in self.kickers.items() if k["gp"] >= MIN_GP}
+        self.kicker_value = kicker_values(ppg, starters, pool)
+        for pid, kv in self.kicker_value.items():
+            if not self.values.get(pid):
+                self.values[pid] = kv["value"]
+
     def _ros(self, pid: str) -> float | None:
         return self.ros_ppg.get(pid) if self.proj else None
 
@@ -286,11 +312,13 @@ class Workspace:
                 "playoff_opponents": [{"week": wk, "opp": self.schedule.get(p.team, {}).get(wk)} for wk in playoff] if p.team else [],
             },
             "equal_value": self.equal_value(pid),
-            "kicking": kicker_profile(pid, p.team, self.kickers, self.team_kicks, self.venues,
-                                      played=list(range(1, self.state.last_scored_week + 1)),
-                                      remaining=remaining_weeks(self.state) if in_season(self.state) else [])
-            if p.pos == "K" else None,
+            "kicking": self._kicking(pid) if p.pos == "K" else None,
         }
+
+    def _kicking(self, pid: str) -> dict | None:
+        played, left = self._kick_weeks()
+        k = kicker_profile(pid, self.state.players[pid].team, self.kickers, self.team_kicks, self.venues, played, left)
+        return k | {"value": self.kicker_value.get(pid)} if k else None
 
     def league_map(self) -> dict:
         """Every team's dynasty value vs this season's strength, split at the league medians."""

@@ -525,3 +525,19 @@ def test_workspace_survives_missing_schedule(ws_client):
     ws = Workspace.load(LEAGUE_ID, 5, NoSchedule(ws_client.routes))
     k = next(r for r in ws.board() if r["pos"] == "K")
     assert ws.profile(k["id"])["kicking"]["indoor_left"] is None
+
+
+def test_kickers_get_dynasty_value(workspace):
+    from tests.test_kickers import _k
+
+    ks = [r["id"] for r in workspace.board() if r["pos"] == "K"]
+    good = _k(10, 30, 30, 30, {"0-39": (12, 12), "40-49": (8, 8), "50-59": (8, 9), "60+": (1, 1)})
+    meh = _k(10, 18, 18, 17, {"0-39": (8, 9), "40-49": (4, 6), "50-59": (1, 3), "60+": (0, 0)})
+    # The fixture's stat rows drop attempts, so give every kicker real-looking totals.
+    workspace.kickers = {pid: (good if i == 0 else meh) for i, pid in enumerate(ks)}
+    for pid in ks:
+        workspace.values.pop(pid, None)
+    workspace._value_kickers()
+    assert workspace.values[ks[0]] > 0 and min(workspace.values[pid] for pid in ks[1:]) == 0
+    kv = workspace.profile(ks[0])["kicking"]["value"]
+    assert kv["expected_ppg"] > kv["replacement"] and kv["value"] == pytest.approx(workspace.values[ks[0]])

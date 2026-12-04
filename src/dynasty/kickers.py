@@ -153,3 +153,79 @@ def kicker_labels(k: dict | None, team: str | None) -> list[str]:
     if k is not None and STADIUMS.get(team or "", {}).get("roof") in INDOORS:
         out.append("indoor_k")
     return out
+
+
+# ---------- value ----------
+# Expected points per game come from three things that hold up better than a season's
+# points: tries per game, how far they are (distance mix) and how often he makes them.
+# Each is pulled toward the league's average by a prior worth this many games or tries,
+# so a kicker with few games doesn't look great or awful off a handful of kicks.
+DIST = ("0-39", "40-49", "50-59", "60+")
+TYPICAL_YDS = {"0-39": 30, "40-49": 45, "50-59": 54, "60+": 62}  # for leagues that score per yard
+MIN_GP = 4
+PRIOR_GAMES = 6  # tries per game
+PRIOR_TRIES = 30  # distance mix and extra point accuracy
+PRIOR_ACC = 15  # field goal accuracy at each distance
+INDOOR_FG_BONUS = 0.03  # make rate gain under a roof vs open air (about 2-4 points of FG% in recent seasons)
+# Dynasty value per point per game above the last starting kicker: what this league's veteran
+# (28+) RB, WR and TE starters get per point per game above their position's last starter,
+# measured from FantasyCalc in December 2026 (RB 460, WR 417, TE 432).
+VALUE_PER_PPG = 435
+
+
+def bucket_points(scoring: dict[str, float]) -> dict[str, float]:
+    """Points for a make at each distance, a miss, and an extra point made or missed, in this league."""
+    g = lambda k: float(scoring.get(k, 0) or 0)  # noqa: E731
+    flat, per_yd, over30 = g("fgm"), g("fgm_yds"), g("fgm_yds_over_30")
+    base = {"0-39": (g("fgm_0_19") + g("fgm_20_29") + g("fgm_30_39")) / 3,
+            "40-49": g("fgm_40_49"),
+            "50-59": g("fgm_50_59") + g("fgm_50p"),
+            "60+": g("fgm_60p") + g("fgm_50p")}
+    out = {b: base[b] + flat + per_yd * TYPICAL_YDS[b] + over30 * max(0, TYPICAL_YDS[b] - 30) for b in DIST}
+    return out | {"miss": g("fgmiss"), "xp": g("xpm"), "xp_miss": g("xpmiss")}
+
+
+def league_baseline(kstats: dict[str, dict]) -> dict:
+    """League averages the expected points are pulled toward: kickers with MIN_GP+ games."""
+    ks = [k for k in kstats.values() if k["gp"] >= MIN_GP] or list(kstats.values())
+    total = lambda f: sum(f(k) for k in ks)  # noqa: E731
+    gp, fga, xpa = total(lambda k: k["gp"]), total(lambda k: k["fga"]), total(lambda k: k["xpa"])
+    att = {b: total(lambda k: k["buckets"][b]["att"]) for b in DIST}
+    made = {b: total(lambda k: k["buckets"][b]["made"]) for b in DIST}
+    return {"fga_pg": fga / gp if gp else 0.0, "xpa_pg": xpa / gp if gp else 0.0,
+            "mix": {b: att[b] / fga if fga else 0.25 for b in DIST},
+            "acc": {b: made[b] / att[b] if att[b] else 0.0 for b in DIST},
+            "xp_pct": total(lambda k: k["xpm"]) / xpa if xpa else 0.95}
+
+
+def _shrink(total: float, n: float, prior: float, weight: float) -> float:
+    return (total + prior * weight) / (n + weight)
+
+
+def expected_ppg(k: dict, league: dict, scoring: dict[str, float], indoor_shift: float = 0.0) -> float:
+    """Points per game to expect from here. indoor_shift is the change in his share of games
+    under a roof (rest of the season minus so far), from -1 to 1."""
+    pts = bucket_points(scoring)
+    gp = k["gp"]
+    fga = _shrink(k["fga"], gp, league["fga_pg"], PRIOR_GAMES)
+    xpa = _shrink(k["xpa"], gp, league["xpa_pg"], PRIOR_GAMES)
+    per_try = 0.0
+    for b in DIST:
+        bk = k["buckets"][b]
+        share = _shrink(bk["att"], k["fga"], league["mix"][b], PRIOR_TRIES)
+        acc = _shrink(bk["made"], bk["att"], league["acc"][b], PRIOR_ACC) + INDOOR_FG_BONUS * indoor_shift
+        acc = min(1.0, max(0.0, acc))
+        per_try += share * (acc * pts[b] + (1 - acc) * pts["miss"])
+    xp = _shrink(k["xpm"], k["xpa"], league["xp_pct"], PRIOR_TRIES)
+    return fga * per_try + xpa * (xp * pts["xp"] + (1 - xp) * pts["xp_miss"])
+
+
+def kicker_values(ppg: dict[str, float], starters: int, pool: set[str] | None = None) -> dict[str, dict]:
+    """Dynasty value: expected points per game above the last starting kicker (the
+    (starters+1)th best of the pool, default everyone), at VALUE_PER_PPG per point. Below him is worth 0."""
+    ranked = sorted((e for pid, e in ppg.items() if pool is None or pid in pool), reverse=True)
+    if not ranked:
+        return {}
+    repl = ranked[min(starters, len(ranked) - 1)]
+    return {pid: {"expected_ppg": e, "replacement": repl, "value": max(0.0, e - repl) * VALUE_PER_PPG}
+            for pid, e in ppg.items()}

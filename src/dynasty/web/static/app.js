@@ -35,6 +35,7 @@ const pct = (v, d = 1) => (v === null || v === undefined ? "—" : (v * 100).toF
 
 // What each derived number means. Shown on hover, focus or tap wherever it appears.
 const DEFS = {
+  kvalue: "FantasyCalc doesn't value kickers, so Abe does: points per game to expect from here (his tries per game, distance mix and accuracy, pulled toward the league average when he has few games, plus a small boost for more games indoors ahead), minus the last starting kicker's (12th best in a 12-team league). Each point per game above him is worth 435, about what this league's veteran RB, WR and TE starters get per point.",
   kickshare: "Kick share: of his NFL team's scoring trips this season (field goal tries plus extra point tries), the share that ended in a field goal try. High means drives stall in range or the coach kicks instead of going for it on 4th down: more chances for your kicker.",
   indoors: "Share of games under a roof (dome or a retractable roof). Indoors means no wind, rain or cold. Games abroad count at the home team's stadium.",
   misses: "Missed field goals and extra points per game. Each costs 1 point in your league.",
@@ -180,8 +181,10 @@ function kickingHtml(k) {
     ? `<span class="${t.kick_share_rank ? heat(1 - (t.kick_share_rank - 1) / Math.max(1, t.teams - 1)) : ""}">${share(t.kick_share)}</span>${t.kick_share_rank ? ` <small class="rk">${ord(t.kick_share_rank)} of ${t.teams}</small>` : ""}`
     : "unavailable";
   const b = k.buckets;
+  const v = k.value;
   return `<h4>Kicking</h4>
     <div class="kv">
+      ${v ? `<span>${def("kvalue", "Expected points")}</span><span>${num(v.expected_ppg)}/g · last starter ${num(v.replacement)}/g · value ${int(v.value)}</span>` : ""}
       <span>Field goals</span><span>${made({ made: k.fgm, att: k.fga, pct: k.fg_pct })} · ${rate(k.fga_pg)}</span>
       <span>50+ yards</span><span>${made(b["50+"])} · ${rate(k.long_att_pg)} tried, ${rate(k.long_made_pg)} made</span>
       <span>60+ yards</span><span>${made(b["60+"])}</span>

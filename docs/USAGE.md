@@ -128,6 +128,17 @@ Click a player's name to see:
   under a roof so far and in the rest of the season, and his NFL team's kick
   share: of its scoring trips, the share that ended in a field goal try,
   ranked among the 32 teams. This season's games, or last season before week 1.
+- Kicker value: FantasyCalc doesn't value kickers, so Abe does. It expects
+  points per game from his tries per game, distance mix and accuracy at each
+  distance (pulled toward the league average when he has few games, so a hot
+  month doesn't count fully), scored with your league's kicker points, plus a
+  small accuracy boost (3 points of FG% per season of games) when more of his
+  remaining games are indoors than so far. His value is the points per game
+  above the last starting kicker (the 12th best in a 12-team, 1-K league),
+  times 435: about what this league's veteran RB, WR and TE starters are worth
+  per point per game above their last starter. Below that kicker he's worth 0,
+  since one as good is on waivers. In December 2026 the best kicker came out
+  near 560, a bit under a 2027 4th. Leagues without a K slot keep kickers at 0.
 - Schedule: rest-of-year and playoff-weeks difficulty (1 = hardest of 32,
   shaded red for hard and green for easy), and
   the bye week if it's still ahead, plus his opponents in your playoff weeks.
