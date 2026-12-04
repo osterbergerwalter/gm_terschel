@@ -54,6 +54,11 @@ Options: `--port 9000`, `--no-open` (don't open a browser tab), `--refresh`.
   and **SUPER FLEX** (QB/RB/WR/TE). With none selected, every position shows.
 - **Labels** show next to a player's name, and the label menu filters the
   board to one of them. Hover or tap a label for its rule.
+- **Injuries** show next to a player's name everywhere (board, profile,
+  trade, offers): an orange ✚ means he might play (Questionable), a red ✚
+  means he won't (Out, Doubtful, IR, PUP, suspended). A red **IR** tag means
+  he sits in his fantasy team's IR slot. Hover or tap the ✚ for the status
+  and body part.
   - **Stud**: top 6 at his position by both dynasty value and production
     (rest-of-season projection, or points per game out of season).
   - **Starter**: produces well enough to be in a starting lineup in your

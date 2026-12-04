@@ -474,3 +474,29 @@ def test_longterm_far_pick_is_pass_but_fairness_unchanged(workspace):
     assert r["fairness"] == vars(fairness(v, pv))
     assert r["value_delta"] == pytest.approx(pv - v)
     assert r["recommendation"]["verdict"] == "pass"
+
+
+def test_hurt_marker_levels():
+    from dynasty.workspace import hurt_marker
+
+    assert hurt_marker(None, None, False) is None
+    assert hurt_marker("Questionable", "Ankle", False) == {"status": "Questionable", "body_part": "Ankle", "ir": False, "level": "maybe"}
+    for status in ("Out", "IR", "PUP", "Doubtful", "Sus"):
+        assert hurt_marker(status, None, False)["level"] == "out", status
+    # In an IR slot but healthy again: tag only, no cross.
+    assert hurt_marker(None, None, True) == {"status": None, "body_part": None, "ir": True, "level": None}
+
+
+def test_board_and_profile_mark_injuries(workspace):
+    rows = {r["id"]: r for r in workspace.board()}
+    reserve = {pid for t in workspace.state.teams.values() for pid in t.reserve if pid in rows}
+    assert reserve and all(rows[pid]["hurt"]["ir"] for pid in reserve)
+    healthy = [r for pid, r in rows.items() if pid not in reserve and not workspace.state.players[pid].injury]
+    assert healthy and all(r["hurt"] is None for r in healthy)
+    q = next(r for r in rows.values() if workspace.state.players[r["id"]].injury == "Questionable")
+    assert q["hurt"]["level"] == "maybe"
+    o = next(r for r in rows.values() if workspace.state.players[r["id"]].injury == "Out")
+    assert o["hurt"]["level"] == "out"
+    assert workspace.profile(o["id"])["hurt"] == o["hurt"]
+    ev = workspace.profile(o["id"])["equal_value"]
+    assert all("hurt" in r for r in ev["same_pos"] + ev["other_pos"])

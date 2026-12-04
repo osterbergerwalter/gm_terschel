@@ -42,6 +42,21 @@ def pick_id(p: Pick) -> str:
     return f"{p.season}-{p.round}-{p.original_roster_id}"
 
 
+# Sleeper statuses where a player will (almost surely) sit; anything else, like Questionable, might play.
+SITTING = {"Out", "IR", "PUP", "Doubtful", "Sus", "Suspended", "NFI", "NA", "COV"}
+
+
+def hurt_marker(status: str | None, body_part: str | None, ir: bool) -> dict | None:
+    """Injury marker for the page: None when healthy and not in an IR slot.
+
+    level is "out" (won't play), "maybe" (might play) or None (in an IR slot with no injury listed).
+    """
+    if not status and not ir:
+        return None
+    level = None if not status else "out" if status in SITTING else "maybe"
+    return {"status": status, "body_part": body_part, "ir": ir, "level": level}
+
+
 def _parse_pick(asset: str) -> Pick | None:
     parts = asset.split("-")
     if len(parts) == 3 and all(x.isdigit() for x in parts):
@@ -148,11 +163,15 @@ class Workspace:
         games = [self.proj[w][pid] for w in self._playoff_weeks() if self.proj[w].get(pid, 0) > 0]
         return mean(games) if games else None
 
+    def _hurt(self, pid: str, rid: int | None) -> dict | None:
+        p = self.state.players[pid]
+        return hurt_marker(p.injury, p.injury_part, rid is not None and pid in self.state.teams[rid].reserve)
+
     def _row(self, pid: str) -> dict:
         p, rid = self.state.players[pid], self._owner(pid)
         return {"id": pid, "name": p.name, "pos": p.pos, "team_id": rid,
                 "team_name": self.state.teams[rid].name if rid else None,
-                "mine": rid == self.my_team, "value": self.values.get(pid, 0.0)}
+                "mine": rid == self.my_team, "value": self.values.get(pid, 0.0), "hurt": self._hurt(pid, rid)}
 
     def equal_value(self, pid: str, n: int = 5) -> dict[str, list[dict]]:
         """Rostered players nearest in dynasty value: same position and other positions."""
@@ -214,6 +233,7 @@ class Workspace:
                     "dart": is_dart_throw(pid, self.state, self.values, self.pct),
                     "ppg_rank": ranks["ppg"].get(pid), "ros_rank": ranks["ros"].get(pid),
                     "value_rank": ranks["value"].get(pid), "labels": self._labels(pid, ranks),
+                    "hurt": self._hurt(pid, rid),
                 })
         if mode == "longterm":
             rows.sort(key=lambda r: -r["value"])
@@ -237,7 +257,7 @@ class Workspace:
         return {
             "id": pid, "name": p.name, "pos": p.pos, "nfl_team": p.team,
             "team_id": rid, "team_name": self.state.teams[rid].name if rid else None, "mine": rid == self.my_team,
-            "labels": self._labels(pid, ranks),
+            "labels": self._labels(pid, ranks), "hurt": self._hurt(pid, rid),
             "season": {"gp": st.gp, "ppg": st.ppg, "ppg_rank": ppg_rank, "ros_ppg": self._ros(pid), "ros_rank": ros_rank,
                        "snap_share": st.snap_share, "carries_pg": st.carries_pg, "targets_pg": st.targets_pg,
                        "usage_pct": self.usage.get(pid, {}), "playoff_ppg": self._playoff_ppg(pid),
