@@ -96,6 +96,9 @@ Options: `--port 9000`, `--no-open` (don't open a browser tab), `--refresh`.
   - **Backup QB**: fewer than 8 starts in each of his last 2 seasons. For a
     rookie, QB2 or lower on his depth chart (Sleeper's QB depth chart is too
     often wrong to use otherwise).
+  - **Big leg** (kickers): averages 0.6+ made 50+ yard field goals per game
+    (4+ games), about 10 a season.
+  - **Indoor kicker**: his home stadium has a dome or a retractable roof.
 - **Hide mine** hides your own players.
 - **PO/g** is the projected points per game in your fantasy playoff weeks
   (blank out of season).
@@ -118,6 +121,13 @@ Click a player's name to see:
   weekly actual-vs-projected chart. Snap share, carries and targets also show
   a percentile against rostered players at the same position with 3 or more
   games.
+- Kicking (kickers only): field goals made and tried by distance (under 40,
+  40–49, 50+, 60+) with tries per game, extra point accuracy, missed kicks
+  per game (each costs a point), longest make, home stadium (dome,
+  retractable roof or open air, and Denver's altitude), the share of games
+  under a roof so far and in the rest of the season, and his NFL team's kick
+  share: of its scoring trips, the share that ended in a field goal try,
+  ranked among the 32 teams. This season's games, or last season before week 1.
 - Schedule: rest-of-year and playoff-weeks difficulty (1 = hardest of 32,
   shaded red for hard and green for easy), and
   the bye week if it's still ahead, plus his opponents in your playoff weeks.

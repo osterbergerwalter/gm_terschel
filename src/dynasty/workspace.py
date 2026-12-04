@@ -7,13 +7,14 @@ from itertools import combinations
 from statistics import mean, median
 
 from dynasty.categories import AGE_CURVES, player_labels
-from dynasty.client import Client
+from dynasty.client import Client, DataError
 from dynasty.insights import FAIR_BAND, CalloutContext, _benefit, abe_line, callouts, fairness, recommend, share_line
 from dynasty.league import SLEEPER, LeagueState, Pick, bracket_slot_odds, load_bracket, load_league_state
+from dynasty.kickers import SCHEDULE_URL, kicker_labels, kicker_profile, kicker_stats, team_kicking, venues
 from dynasty.lineup import optimal_lineup
 from dynasty.playerstats import (games_played, games_started, is_dart_throw, past_top_finishes, physical_percentiles, position_ranks, season_stats,
                                  usage_percentiles)
-from dynasty.projections import (PAST_MAX_AGE, PROJ_URL, STATS_URL, NoProjections, _rows, fit_residual_sd,
+from dynasty.projections import (PAST_MAX_AGE, PROJ_URL, SEASON_STATS_URL, STATS_URL, NoProjections, _rows, fit_residual_sd,
                                  last_season_ppg, weekly_projections)
 from dynasty.schedule import bye_weeks, nfl_schedule, points_allowed, sos_rank
 from dynasty.simulate import in_season, remaining_weeks, simulate
@@ -93,6 +94,9 @@ class Workspace:
     schedule: dict = field(default_factory=dict)
     byes: dict = field(default_factory=dict)
     allowed: dict = field(default_factory=dict)
+    kickers: dict = field(default_factory=dict)  # kicker id -> range and accuracy (kickers.kicker_stats)
+    team_kicks: dict = field(default_factory=dict)  # NFL team -> how often it kicks (kickers.team_kicking)
+    venues: dict = field(default_factory=dict)  # NFL team -> week -> home team of that game
     _base_odds_by_n: dict = field(default_factory=dict, repr=False)
 
     # ---------- loading ----------
@@ -114,6 +118,14 @@ class Workspace:
         stat_rows = {w: _rows(client, STATS_URL.format(season=state.season, week=w), PAST_MAX_AGE) for w in scored}
         ws.allowed = points_allowed(stat_rows, state)
         ws.usage = usage_percentiles(ws.stats, state)
+        # Kickers: this season's games, or last season's totals before week 1 is scored.
+        k_rows = [r for rows in stat_rows.values() for r in rows] or \
+            _rows(client, SEASON_STATS_URL.format(season=state.season - 1), PAST_MAX_AGE)
+        ws.kickers, ws.team_kicks = kicker_stats(k_rows), team_kicking(k_rows)
+        try:
+            ws.venues = venues(client.get_json(SCHEDULE_URL.format(season=state.season), max_age_s=86400))
+        except DataError:
+            ws.venues = {}  # no schedule yet: kicker profiles skip the indoor share
         if in_season(state):
             weeks = remaining_weeks(state)
             try:
@@ -206,7 +218,7 @@ class Workspace:
         p = self.state.players[pid]
         st = self.stats.get(pid)
         out = ["dart"] if is_dart_throw(pid, self.state, self.values, self.pct) else []
-        return out + player_labels(
+        return out + kicker_labels(self.kickers.get(pid), p.team) + player_labels(
             pos=p.pos, age=p.age, depth=p.depth, trend_pct=self._trend_pct(pid),
             weekly=st.weekly if st else [], value_rank=ranks["value"].get(pid),
             prod_rank=(ranks["ros"] if self.proj else ranks["ppg"]).get(pid),
@@ -274,6 +286,10 @@ class Workspace:
                 "playoff_opponents": [{"week": wk, "opp": self.schedule.get(p.team, {}).get(wk)} for wk in playoff] if p.team else [],
             },
             "equal_value": self.equal_value(pid),
+            "kicking": kicker_profile(pid, p.team, self.kickers, self.team_kicks, self.venues,
+                                      played=list(range(1, self.state.last_scored_week + 1)),
+                                      remaining=remaining_weeks(self.state) if in_season(self.state) else [])
+            if p.pos == "K" else None,
         }
 
     def league_map(self) -> dict:

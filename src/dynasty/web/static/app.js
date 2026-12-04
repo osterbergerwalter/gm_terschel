@@ -35,6 +35,11 @@ const pct = (v, d = 1) => (v === null || v === undefined ? "—" : (v * 100).toF
 
 // What each derived number means. Shown on hover, focus or tap wherever it appears.
 const DEFS = {
+  kickshare: "Kick share: of his NFL team's scoring trips this season (field goal tries plus extra point tries), the share that ended in a field goal try. High means drives stall in range or the coach kicks instead of going for it on 4th down: more chances for your kicker.",
+  indoors: "Share of games under a roof (dome or a retractable roof). Indoors means no wind, rain or cold. Games abroad count at the home team's stadium.",
+  misses: "Missed field goals and extra points per game. Each costs 1 point in your league.",
+  big_leg: "Big leg: averages 0.6 or more made 50+ yard field goals per game, about 10 a season (4+ games). Long field goals score 5 (50–59) or 6 (60+) in your league.",
+  indoor_k: "Indoor kicker: his home stadium has a dome or a retractable roof.",
   ppg: "Points per game this season, in your league's scoring.",
   ros: "Rest-of-season projection: Sleeper's projected points per game for the weeks left, in your league's scoring.",
   po: "Projected points per game in your fantasy playoff weeks.",
@@ -70,6 +75,7 @@ const LABELS = {
   stud: ["stud", "stud"], starter: ["starter", "starter"], potential_stud: ["potential stud", "stud-soon"], previous_stud: ["previous stud", "stud-was"], dart: ["dart", ""], rising: ["rising", "good"], falling: ["falling", "bad"], aging: ["aging vet", "bad"],
   breakout: ["breakout", "good"], buy_low: ["buy low", "good"], sell_high: ["sell high", "bad"],
   outperforming: ["outperforming", "warn"], underperforming: ["underperforming", "warn"], injury_risk: ["injury risk", "bad"], handcuff: ["handcuff", ""], rookie: ["rookie", ""], backup_qb: ["backup QB", ""],
+  big_leg: ["big leg", "good"], indoor_k: ["indoor kicker", ""],
 };
 const tags = (labels) => (labels || []).map((k) => LABELS[k] ? `<span class="tag ${LABELS[k][1]}" tabindex="0" data-def="${k}">${LABELS[k][0]}</span>` : "").join("");
 // Injury marker: an "IR" tag for a player in an IR slot, and a cross (orange might play, red won't) for an injury status.
@@ -161,6 +167,35 @@ function renderBoard() {
 }
 
 // ---------- drawer ----------
+// Kicker section: range, accuracy, where he kicks and how often his team kicks. "" for non-kickers.
+function kickingHtml(k) {
+  if (!k) return "";
+  const share = (v) => (v === null || v === undefined ? "—" : `${Math.round(v * 100)}%`);
+  const made = (b) => `${b.made} of ${b.att}${b.att ? ` (${share(b.pct)})` : ""}`;
+  const rate = (v) => `${num(v, 1)}/g`;
+  const ROOF = { dome: "dome", retractable: "retractable roof", open: "open air" };
+  const home = k.home ? `${esc(k.home.team)} · ${ROOF[k.home.roof]}${k.home.altitude ? " · altitude" : ""}` : "—";
+  const t = k.team;
+  const teamCell = t && t.kick_share !== null
+    ? `<span class="${t.kick_share_rank ? heat(1 - (t.kick_share_rank - 1) / Math.max(1, t.teams - 1)) : ""}">${share(t.kick_share)}</span>${t.kick_share_rank ? ` <small class="rk">${ord(t.kick_share_rank)} of ${t.teams}</small>` : ""}`
+    : "unavailable";
+  const b = k.buckets;
+  return `<h4>Kicking</h4>
+    <div class="kv">
+      <span>Field goals</span><span>${made({ made: k.fgm, att: k.fga, pct: k.fg_pct })} · ${rate(k.fga_pg)}</span>
+      <span>50+ yards</span><span>${made(b["50+"])} · ${rate(k.long_att_pg)} tried, ${rate(k.long_made_pg)} made</span>
+      <span>60+ yards</span><span>${made(b["60+"])}</span>
+      <span>40–49 yards</span><span>${made(b["40-49"])}</span>
+      <span>Under 40 yards</span><span>${made(b["0-39"])}</span>
+      <span>Extra points</span><span>${made({ made: k.xpm, att: k.xpa, pct: k.xp_pct })}</span>
+      <span>${def("misses", "Missed kicks")}</span><span>${rate(k.misses_pg)}</span>
+      <span>Longest make</span><span>${k.long ? `${k.long} yds` : "—"}</span>
+      <span>Home stadium</span><span>${home}</span>
+      <span>${def("indoors", "Games indoors")}</span><span>${share(k.indoor_played)} so far${k.indoor_left !== null ? ` · ${share(k.indoor_left)} of the rest` : ""}</span>
+      <span>${def("kickshare", "Team kick share")}</span><span>${teamCell}</span>
+      <span>Team FG tries</span><span>${t ? rate(t.fga_pg) : "—"}</span>
+    </div>`;
+}
 async function openPlayer(pid) {
   const d = $("#drawer"), body = $("#drawer-body");
   d.hidden = false;
@@ -206,6 +241,7 @@ async function openPlayer(pid) {
       ${sch.byes.length ? `<span>Bye still ahead</span><span>week ${sch.byes.join(", ")}</span>` : ""}
     </div>
     <div class="chart"><canvas id="ch-weekly"></canvas></div>
+    ${kickingHtml(p.kicking)}
     <h4>Career outlook</h4>
     <div class="kv">
       <span>${def("value", "Dynasty value")}</span><span><span class="${st("value", c.value)}">${int(c.value)}</span>${rank(c.value_rank)} ${c.trend_pct ? `<span class="${c.trend_pct > 0 ? "up" : "down"}">${c.trend_pct > 0 ? "▲" : "▼"}${Math.abs(c.trend_pct * 100).toFixed(0)}% (${def("trend", "30d")})</span>` : ""}</span>

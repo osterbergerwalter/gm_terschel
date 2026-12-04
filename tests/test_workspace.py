@@ -500,3 +500,28 @@ def test_board_and_profile_mark_injuries(workspace):
     assert workspace.profile(o["id"])["hurt"] == o["hurt"]
     ev = workspace.profile(o["id"])["equal_value"]
     assert all("hurt" in r for r in ev["same_pos"] + ev["other_pos"])
+
+
+def test_profile_kicking_only_for_kickers(workspace):
+    k = next(r for r in workspace.board() if r["pos"] == "K")
+    kick = workspace.profile(k["id"])["kicking"]
+    assert kick["gp"] > 0 and kick["home"]["roof"] in {"dome", "retractable", "open"}
+    assert 0 <= kick["indoor_played"] <= 1 and 0 <= kick["indoor_left"] <= 1
+    assert set(kick["buckets"]) == {"0-39", "40-49", "50-59", "50+", "60+"}
+    assert kick["team"] is not None  # fixture rows drop fga/xpa, so the rank itself is tested in test_kickers
+    assert workspace.profile(_id(workspace, "Tony Pollard"))["kicking"] is None
+
+
+def test_workspace_survives_missing_schedule(ws_client):
+    from dynasty.client import DataError
+    from dynasty.kickers import SCHEDULE_URL
+
+    class NoSchedule(type(ws_client)):
+        def get_json(self, url, max_age_s=3600):
+            if url == SCHEDULE_URL.format(season=2026):
+                raise DataError("down")
+            return super().get_json(url, max_age_s)
+
+    ws = Workspace.load(LEAGUE_ID, 5, NoSchedule(ws_client.routes))
+    k = next(r for r in ws.board() if r["pos"] == "K")
+    assert ws.profile(k["id"])["kicking"]["indoor_left"] is None

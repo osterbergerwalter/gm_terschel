@@ -74,10 +74,12 @@ def values():
 
 @pytest.fixture
 def ws_client():
+    from dynasty.kickers import SCHEDULE_URL
     from dynasty.values import FANTASYCALC_URL
 
     routes = league_routes() | proj_routes()
     routes[FANTASYCALC_URL] = load("fantasycalc.json")
+    routes[SCHEDULE_URL.format(season=2026)] = load("schedule_2026.json")
     return FakeClient(routes)
 
 
