@@ -29,8 +29,12 @@ def test_free_agent_pool(warren_ws):
     assert "rookie" not in fa_labels(warren_ws, fa["90004"])  # years_exp 2 in test data
 
 
+def _cuffs(ws):
+    return handcuffs(ws, _fa(ws), _stat_rows(ws, range(1, ws.state.last_scored_week + 1)), _proj_rows(ws))
+
+
 def test_handcuffs_yours_first(warren_ws):
-    h = handcuffs(warren_ws, _fa(warren_ws))
+    h = _cuffs(warren_ws)
     assert [r["id"] for r in h["yours"]] == ["90001"]
     r = h["yours"][0]
     assert r["starter_name"] == "Tony Pollard" and r["takeover_ppg"] > 0
@@ -42,7 +46,7 @@ def test_handcuffs_yours_first(warren_ws):
 
 def test_league_handcuff_needs_top36_starter(warren_ws, monkeypatch):
     monkeypatch.setattr(warren, "rb_ranks", lambda ws: {})  # nobody ranked
-    assert handcuffs(warren_ws, _fa(warren_ws))["league"] == []
+    assert _cuffs(warren_ws)["league"] == []
 
 
 def test_young_wrs(warren_ws):
@@ -122,7 +126,7 @@ def test_value_change_is_against_a_month_ago():
 
 
 def test_note_when_none_of_your_backs_has_a_free_agent_cuff(warren_ws, monkeypatch):
-    monkeypatch.setattr(warren, "handcuffs", lambda ws, fa: {"yours": [], "league": [{"id": "x", "takeover_ppg": 1}]})
+    monkeypatch.setattr(warren, "handcuffs", lambda ws, fa, *rows: {"yours": [], "league": [{"id": "x", "takeover_ppg": 1}]})
     assert any("your" in n and "backup" in n for n in warren.build(warren_ws)["notes"])
 
 
@@ -140,3 +144,41 @@ def test_kickers_in_the_playoffs_without_season_projections(warren_ws):
     warren_ws.proj = None  # playoffs under way: the season simulation isn't loaded
     ks = kickers(warren_ws, _fa(warren_ws), rows)
     assert any(r["id"] == "90007" and r["vs_mine"] > 0 for r in ks)
+
+
+def _touches(ws, pid):
+    games = [sum((r["stats"] or {}).get(k, 0) for k in ("rush_att", "rec_tgt"))
+             for rows in _proj_rows(ws).values() for r in rows if r["player_id"] == pid]
+    games = [g for g in games if g > 0]
+    return sum(games) / len(games)
+
+
+def test_takeover_is_volume_times_efficiency(warren_ws):
+    pollard = next(p for p, x in warren_ws.state.players.items() if x.name == "Tony Pollard")
+    t = warren.takeover(warren_ws, "90001", pollard, _proj_rows(warren_ws), history={})
+    assert t["touches"] == pytest.approx(_touches(warren_ws, pollard) * 0.85)
+    assert t["per_touch"] == pytest.approx(0.72)  # no history: the fill-in prior
+    assert t["ppg"] == pytest.approx(t["touches"] * t["per_touch"])
+    assert t["ppg"] < warren_ws._rank_pts()[pollard]  # a backup doesn't inherit the starter's talent
+
+
+def test_takeover_efficiency_leans_on_his_history(warren_ws):
+    hist = warren.cuff_history(warren_ws, {"90002"}, _stat_rows(warren_ws, range(1, 13)))
+    pts, touches = hist["90002"]
+    assert touches == pytest.approx(100)
+    bijan = next(p for p, x in warren_ws.state.players.items() if x.name == "Bijan Robinson")
+    t = warren.takeover(warren_ws, "90002", bijan, _proj_rows(warren_ws), hist)
+    assert t["per_touch"] == pytest.approx((pts + 100 * 0.72) / (100 + 100))
+
+
+def test_takeover_offseason_uses_last_season_volume(warren_ws):
+    pollard = next(p for p, x in warren_ws.state.players.items() if x.name == "Tony Pollard")
+    t = warren.takeover(warren_ws, "90001", pollard, {}, history={})
+    assert t["touches"] == pytest.approx(310 / 17 * 0.85)  # his 2025 line in the test data
+    assert warren.takeover(warren_ws, "90001", "no-such-starter", {}, history={}) is None
+
+
+def test_handcuff_reason_shows_the_math(warren_ws):
+    r = _cuffs(warren_ws)["league"][0]
+    assert "touches at" in r["reason"] and "a touch" in r["reason"]
+    assert r["takeover_ppg"] < warren_ws._rank_pts()[r["starter_id"]]

@@ -288,9 +288,13 @@ The list loads the first time you open the tab and refreshes with **Refresh**.
 - **Handcuffs · yours:** the backup RB (second on his NFL team's depth chart)
   behind one of your running backs. For backs in your starting lineup, Warren
   shows your title odds if that starter missed the rest of the season, without
-  and with the backup taking over his projections.
+  and with the backup taking over at his takeover points.
 - **Handcuffs · around the league:** backups behind other teams' top-36 RBs,
   with what they'd score if they took over the job (up to 10).
+- **"If he takes over"** is volume × efficiency: 85% of the starter's
+  projected touches (carries + targets) a game, times the backup's own points
+  per touch over this season and the last two, pulled toward 0.72 (what
+  fill-in backs scored per touch in 2025–26) until he has a real sample.
 - **Young WRs getting play:** WRs 25 or younger who, over their team's last 3 games (byes skipped),
   averaged half the offense's snaps or 4 targets a game (up to 10).
 - **Dart throws:** free agents who pass the board's dart-throw rule. Players

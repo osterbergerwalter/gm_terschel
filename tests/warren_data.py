@@ -55,5 +55,10 @@ def warren_routes(routes: dict) -> dict:
             stats = {k: v * 1.2 if k != "gp" else v for k, v in (mine["stats"] or {}).items()}
             rows.append(_row("90007", w, "BUF", "K", stats))
         out[url] = rows
+    # Cuff League has a backup's history: 100 touches for 50 points last season.
+    url = pj.SEASON_STATS_URL.format(season=2025)
+    pollard_2025 = {"player_id": "5967", "stats": {"gp": 17.0, "rush_att": 260.0, "rec_tgt": 50.0}}
+    out[url] = [r for r in routes[url] if r["player_id"] != "5967"] + [pollard_2025, {"player_id": "90002", "stats": {
+        "gp": 10.0, "rush_att": 80.0, "rec_tgt": 20.0, "rush_yd": 300.0, "rec": 14.0, "rec_yd": 80.0}}]
     out[TRENDING_URL] = [{"player_id": "90006", "count": 1200}, {"player_id": "90001", "count": 300}]
     return out

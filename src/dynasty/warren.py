@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 from dynasty.categories import RELEVANT, player_labels
 from dynasty.insights import warren_line
-from dynasty.projections import PAST_MAX_AGE, PROJ_URL, STATS_URL, _rows
+from dynasty.projections import PAST_MAX_AGE, PROJ_URL, SEASON_STATS_URL, STATS_URL, _rows
 from dynasty.league import SLEEPER, LeagueState, Player, _player
 from dynasty.playerstats import is_dart_throw, position_ranks
 from dynasty.scoring import score
@@ -20,6 +20,13 @@ TRENDING_URL = f"{SLEEPER}/players/nfl/trending/add?lookback_hours=24&limit=50"
 POSITIONS = {"QB", "RB", "WR", "TE", "K"}
 GONE_STATUSES = {"Inactive", "Retired"}
 LEAGUE_CUFFS = 10
+# Takeover points = starter's touches a game x TAKEOVER_SHARE x the backup's points a touch, his record pulled
+# toward FILL_IN_PER_TOUCH as if that were PRIOR_TOUCHES of his own. From 58 games in 2025-26 where a lead back
+# sat: the busiest fill-in got ~100% of his touches (the work often splits, so 85%) at ~0.72 points a touch.
+TAKEOVER_SHARE = 0.85
+FILL_IN_PER_TOUCH = 0.72
+PRIOR_TOUCHES = 100
+HISTORY_SEASONS = 2  # past seasons of a backup's record, plus this one
 YOUNG_WRS, DARTS, KICKERS = 10, 15, 5
 WR_AGE_MAX = 25        # WR peak starts at 24; "young" runs one year past it, as the labels' rule does
 WINDOW = 3             # recent weeks that show a new role
@@ -50,9 +57,46 @@ def rb_ranks(ws: Workspace) -> dict[str, int]:
     return position_ranks({pid: pts.get(pid) for pid, p in ws.state.players.items() if p.pos == "RB"}, ws.state)
 
 
-def handcuff_odds(ws: Workspace, starter: str, cuff: Player) -> tuple[float, float] | None:
+def _touches(stats: dict) -> float:
+    return stats.get("rush_att", 0) + stats.get("rec_tgt", 0)
+
+
+def cuff_history(ws: Workspace, ids: set[str], stat_rows: dict[int, list[dict]]) -> dict[str, tuple[float, float]]:
+    """(points in league scoring, touches) per player over this season's `stat_rows` and the last two seasons."""
+    out = {pid: [0.0, 0.0] for pid in ids}
+    seasons = [_rows(ws.client, SEASON_STATS_URL.format(season=ws.state.season - k), PAST_MAX_AGE)
+               for k in range(1, HISTORY_SEASONS + 1)]
+    for rows in [*seasons, *stat_rows.values()]:
+        for r in rows:
+            if r["player_id"] in out and (st := r["stats"] or {}).get("gp", 0) >= 1:
+                out[r["player_id"]][0] += score(st, ws.state.scoring)
+                out[r["player_id"]][1] += _touches(st)
+    return {pid: (pts, t) for pid, (pts, t) in out.items()}
+
+
+def takeover(ws: Workspace, cuff: str, starter: str, proj_rows: dict[int, list[dict]],
+             history: dict[str, tuple[float, float]]) -> dict | None:
+    """What `cuff` would score a week if `starter` went down: {"ppg", "touches", "per_touch"}, or None when the
+    starter's workload is unknown. Volume is the starter's projected touches a game over the weeks ahead (last
+    season's touches a game if nothing is projected)."""
+    games = [t for rows in proj_rows.values() for r in rows if r["player_id"] == starter
+             and (t := _touches(r["stats"] or {})) > 0]
+    if not games:
+        last = _rows(ws.client, SEASON_STATS_URL.format(season=ws.state.season - 1), PAST_MAX_AGE)
+        st = next((r["stats"] or {} for r in last if r["player_id"] == starter), {})
+        games = [_touches(st) / st["gp"]] if st.get("gp") and _touches(st) else []
+    if not games:
+        return None
+    touches = sum(games) / len(games) * TAKEOVER_SHARE
+    pts, his = history.get(cuff, (0.0, 0.0))
+    per_touch = (pts + PRIOR_TOUCHES * FILL_IN_PER_TOUCH) / (his + PRIOR_TOUCHES)
+    return {"ppg": touches * per_touch, "touches": touches, "per_touch": per_touch}
+
+
+def handcuff_odds(ws: Workspace, starter: str, cuff: Player, scale: float) -> tuple[float, float] | None:
     """The owner's title odds if `starter` misses the rest of the season: without, then with `cuff` taking his
-    projections. Both runs hold the same rosters and draws, so only the handcuff's points differ."""
+    projections times `scale` (takeover points / the starter's points). Both runs hold the same rosters and draws,
+    so only the handcuff's points differ."""
     from dynasty.workspace import FINDER_SIMS
 
     if not ws.proj:
@@ -61,7 +105,7 @@ def handcuff_odds(ws: Workspace, starter: str, cuff: Player) -> tuple[float, flo
     after.players[cuff.id] = cuff
     after.teams[ws.my_team].players.append(cuff.id)
     without = {w: {**p, starter: 0.0, cuff.id: 0.0} for w, p in ws.proj.items()}
-    with_ = {w: {**p, starter: 0.0, cuff.id: p.get(starter, 0.0)} for w, p in ws.proj.items()}
+    with_ = {w: {**p, starter: 0.0, cuff.id: p.get(starter, 0.0) * scale} for w, p in ws.proj.items()}
     try:
         a = simulate(after, without, ws.sd, n=FINDER_SIMS)[ws.my_team].title
         b = simulate(after, with_, ws.sd, n=FINDER_SIMS)[ws.my_team].title
@@ -70,7 +114,8 @@ def handcuff_odds(ws: Workspace, starter: str, cuff: Player) -> tuple[float, flo
     return a, b
 
 
-def handcuffs(ws: Workspace, fa: dict[str, Player]) -> dict[str, list[dict]]:
+def handcuffs(ws: Workspace, fa: dict[str, Player], stat_rows: dict[int, list[dict]],
+              proj_rows: dict[int, list[dict]]) -> dict[str, list[dict]]:
     """Free-agent RB2s behind a rostered RB1: behind the owner's backs first, then other teams' top-36 backs."""
     from dynasty.workspace import starter_points
 
@@ -82,22 +127,25 @@ def handcuffs(ws: Workspace, fa: dict[str, Player]) -> dict[str, list[dict]]:
     lineup = set(starter_points(ws.state, ws.my_team, pts)[1])
     mine = ws.state.teams[ws.my_team]
     yours, league = [], []
-    for cuff in fa.values():
-        if cuff.pos != "RB" or cuff.depth != 2 or cuff.team not in starters:
-            continue
+    cands = [c for c in fa.values() if c.pos == "RB" and c.depth == 2 and c.team in starters]
+    history = cuff_history(ws, {c.id for c in cands}, stat_rows)
+    for cuff in cands:
         sid = starters[cuff.team]
         owner = ws._owner(sid)
         is_mine = owner == ws.my_team and sid not in mine.taxi
         rank = ranks.get(sid)
         if not is_mine and not (rank and rank <= RELEVANT):
             continue
-        ppg = pts.get(sid)
-        odds = handcuff_odds(ws, sid, cuff) if is_mine and sid in lineup else None
+        t = takeover(ws, cuff.id, sid, proj_rows, history)
+        ppg, starter_ppg = (t["ppg"] if t else None), pts.get(sid)
+        odds = (handcuff_odds(ws, sid, cuff, ppg / starter_ppg)
+                if is_mine and sid in lineup and ppg and starter_ppg else None)
         sname = players[sid].name
         who = "yours" if is_mine else ws.state.teams[owner].name
         reason = f"Backs up {sname} ({who}" + (f", RB{rank})." if rank else ").")
         if ppg:
-            reason += f" If he takes over: ~{ppg:.1f} pts a week"
+            reason += (f" If he takes over: ~{ppg:.1f} pts a week ({t['touches']:.0f} touches at "
+                       f"{t['per_touch']:.2f} a touch)")
             reason += (f"; if {sname} misses the rest of the season your title odds go "
                        f"{odds[0]:.0%} \u2192 {odds[1]:.0%}." if odds else ".")
         row = {"id": cuff.id, "name": cuff.name, "pos": cuff.pos, "nfl_team": cuff.team, "age": cuff.age,
@@ -258,20 +306,20 @@ def build(ws: Workspace) -> dict:
     except Exception:  # any failure here only costs the trending order
         trending = None
         notes.append("Couldn't reach Sleeper's trending list, so dart throws aren't ordered by adds.")
-    cuffs = handcuffs(ws, fa)
     scored = list(range(1, state.last_scored_week + 1))
     if scored:
         stat_rows = {w: _rows(client, STATS_URL.format(season=state.season, week=w), PAST_MAX_AGE) for w in scored}
         wrs = young_wrs(ws, fa, stat_rows)
     else:
-        wrs = []
+        stat_rows, wrs = {}, []
         notes.append("Young WRs show up once games are played.")
-    shown = {r["id"] for r in cuffs["yours"] + cuffs["league"] + wrs}
-    dart_rows = darts(ws, fa, trending, exclude=shown)
     try:
         proj_rows = {w: _rows(client, PROJ_URL.format(season=state.season, week=w)) for w in upcoming_weeks(ws)}
-    except Exception:  # projections missing only costs the kicker section
+    except Exception:  # without projections, kickers go empty and takeover volume falls back to last season
         proj_rows = {}
+    cuffs = handcuffs(ws, fa, stat_rows, proj_rows)
+    shown = {r["id"] for r in cuffs["yours"] + cuffs["league"] + wrs}
+    dart_rows = darts(ws, fa, trending, exclude=shown)
     ks = kickers(ws, fa, proj_rows)
     if not ks and not any(proj_rows.values()):
         proj_rows = {}
