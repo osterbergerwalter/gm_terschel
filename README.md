@@ -57,7 +57,9 @@ Set `DYNASTY_LEAGUE_ID` and `DYNASTY_TEAM` to skip the start screen.
 The web workspace has a player board (search, filters, dart-throw flag), a
 player profile drawer (season stats, rest-of-season projection, schedule,
 size percentiles, games-missed history, value trend) and a live trade panel
-(fairness within ±10%, recommendation, call-outs, title/playoff odds).
+(fairness within ±10%, recommendation, call-outs, title/playoff odds). The
+**Warren** tab finds free agents worth a roster spot: handcuffs, young WRs
+getting play, dart throws and kickers.
 
 Test fixtures are real Sleeper API responses with team names, usernames and
 ids replaced by placeholders.

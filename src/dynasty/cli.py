@@ -14,7 +14,7 @@ from dynasty.lineup import optimal_lineup
 from dynasty.projections import NoProjections, fit_residual_sd, last_season_ppg, weekly_projections
 from dynasty.simulate import Odds, SeasonOver, in_season, remaining_weeks, simulate
 from dynasty.trade import AmbiguousName, Trade, apply_trade, find_team, parse_asset
-from dynasty.settings import nonplayoff_order
+from dynasty.settings import draft_lottery, nonplayoff_order
 from dynasty.values import describe, load_values, pick_blend, pick_name, pick_note, pick_value, roster_value, value_settings
 
 LEAGUE_ENV = "DYNASTY_LEAGUE_ID"
@@ -140,7 +140,8 @@ def trade(give: list[str] = typer.Option([], "--give", help="Asset you give (pla
             footer = f"Title odds unavailable: Sleeper projections are missing ({e})."
     if proj is not None:
         rule = nonplayoff_order(league)
-        before_o, after_o = simulate(state, proj, sd, n=sims, nonplayoff_rule=rule), simulate(after, proj, sd, n=sims)
+        before_o = simulate(state, proj, sd, n=sims, nonplayoff_rule=rule, lottery=draft_lottery(league))
+        after_o = simulate(after, proj, sd, n=sims)
         pick_odds = {rid: o.draft_slots for rid, o in before_o.items()}
         for rid in rows:
             b, a = before_o[rid], after_o[rid]
@@ -152,7 +153,8 @@ def trade(give: list[str] = typer.Option([], "--give", help="Asset you give (pla
         footer = f"{sims:,} simulations · {SEEDING_NOTE}"
     else:
         if state.last_scored_week >= state.regular_season_end:
-            pick_odds = bracket_slot_odds(state, load_bracket(league, client), nonplayoff_order(league))
+            pick_odds = bracket_slot_odds(state, load_bracket(league, client), nonplayoff_order(league),
+                                          draft_lottery(league))
         ppg = last_season_ppg(state, client)
         for rid in rows:
             b, a = _starter_ppg(state, rid, ppg), _starter_ppg(after, rid, ppg)
@@ -194,7 +196,8 @@ def main():  # pragma: no cover
 def load_workspace(league_id: str, roster_id: int, refresh: bool = False):
     from dynasty.workspace import Workspace
 
-    return Workspace.load(league_id, int(roster_id), make_client(refresh), nonplayoff_order(league_id))
+    return Workspace.load(league_id, int(roster_id), make_client(refresh), nonplayoff_order(league_id),
+                          draft_lottery(league_id))
 
 
 def free_port(start: int, tries: int = 20) -> int:

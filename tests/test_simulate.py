@@ -78,3 +78,12 @@ def test_no_draft_slots_unless_six_team_bracket(state, proj):
 
     odds = simulate(replace(state, playoff_teams=4), proj, SD, n=50)
     assert all(o.draft_slots == () for o in odds.values())
+
+
+def test_lottery_spreads_nonplayoff_slots(state, proj):
+    from dynasty.playoffs import Lottery
+
+    odds = simulate(state, proj, SD, n=200, lottery=Lottery((1,) * 6))
+    for o in odds.values():
+        if o.playoffs == 0:
+            assert o.draft_slots[:6] == pytest.approx((1 / 6,) * 6)

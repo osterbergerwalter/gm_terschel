@@ -9,10 +9,11 @@ from statistics import mean, median
 from dynasty.categories import AGE_CURVES, player_labels
 from dynasty.client import Client, DataError
 from dynasty.insights import FAIR_BAND, CalloutContext, _benefit, abe_line, callouts, fairness, recommend, share_line
-from dynasty.league import SLEEPER, LeagueState, Pick, bracket_slot_odds, load_bracket, load_league_state
+from dynasty.league import SLEEPER, LeagueState, Pick, Player, bracket_slot_odds, load_bracket, load_league_state
 from dynasty.kickers import (MIN_GP, SCHEDULE_URL, expected_ppg, indoor_share, kicker_labels, kicker_profile, kicker_stats,
                              kicker_values, league_baseline, team_kicking, venues)
 from dynasty.lineup import optimal_lineup
+from dynasty.playoffs import Lottery
 from dynasty.playerstats import (games_played, games_started, is_dart_throw, past_top_finishes, physical_percentiles, position_ranks, season_stats,
                                  usage_percentiles)
 from dynasty.projections import (PAST_MAX_AGE, PROJ_URL, SEASON_STATS_URL, STATS_URL, NoProjections, _rows, fit_residual_sd,
@@ -100,10 +101,14 @@ class Workspace:
     venues: dict = field(default_factory=dict)  # NFL team -> week -> home team of that game
     kicker_value: dict = field(default_factory=dict)  # kicker id -> expected points, replacement, value
     _base_odds_by_n: dict = field(default_factory=dict, repr=False)
+    client: Client | None = field(default=None, repr=False)
+    free_agent_players: dict[str, Player] = field(default_factory=dict, repr=False)  # filled by warren()
+    _warren: dict | None = field(default=None, repr=False)
 
     # ---------- loading ----------
     @classmethod
-    def load(cls, league_id: str, my_team: int, client: Client, nonplayoff_rule: str = "record") -> "Workspace":
+    def load(cls, league_id: str, my_team: int, client: Client, nonplayoff_rule: str = "record",
+             lottery: Lottery | None = None) -> "Workspace":
         state = load_league_state(league_id, client)
         raw = client.get_json(f"{SLEEPER}/players/nfl", max_age_s=86400)
         scored = list(range(1, state.last_scored_week + 1))
@@ -113,6 +118,7 @@ class Workspace:
             pct=physical_percentiles(raw),
             stats=season_stats(state, client, scored),
             history=games_played(client, list(range(state.season - HISTORY_SEASONS, state.season))),
+            client=client,
         )
         past = list(range(state.season - HISTORY_SEASONS, state.season))
         ws.past_top = past_top_finishes(client, past, state)
@@ -140,7 +146,7 @@ class Workspace:
                 ws.schedule = nfl_schedule(stat_rows | proj_rows)
                 ws.byes = bye_weeks(ws.schedule)
                 ws.sd = fit_residual_sd(state, scored, client)
-                ws.base_odds = simulate(state, ws.proj, ws.sd, n=SIMS, nonplayoff_rule=nonplayoff_rule)
+                ws.base_odds = simulate(state, ws.proj, ws.sd, n=SIMS, nonplayoff_rule=nonplayoff_rule, lottery=lottery)
                 ws.pick_odds = {rid: o.draft_slots for rid, o in ws.base_odds.items()}
                 for pid in {p for t in state.teams.values() for p in t.players}:
                     games = [ws.proj[w][pid] for w in weeks if ws.proj[w].get(pid, 0) > 0]
@@ -148,7 +154,7 @@ class Workspace:
         if ws.proj is None:
             ws.last_ppg = last_season_ppg(state, client)
         if not ws.pick_odds and state.last_scored_week >= state.regular_season_end:
-            ws.pick_odds = bracket_slot_odds(state, load_bracket(league_id, client), nonplayoff_rule)
+            ws.pick_odds = bracket_slot_odds(state, load_bracket(league_id, client), nonplayoff_rule, lottery)
         return ws
 
     # ---------- helpers ----------
@@ -201,8 +207,14 @@ class Workspace:
         games = [self.proj[w][pid] for w in self._playoff_weeks() if self.proj[w].get(pid, 0) > 0]
         return mean(games) if games else None
 
+    def _player(self, pid: str) -> Player:
+        """A rostered player, else a free agent Warren has loaded; KeyError otherwise."""
+        if pid in self.state.players:
+            return self.state.players[pid]
+        return self.free_agent_players[pid]
+
     def _hurt(self, pid: str, rid: int | None) -> dict | None:
-        p = self.state.players[pid]
+        p = self._player(pid)
         return hurt_marker(p.injury, p.injury_part, rid is not None and pid in self.state.teams[rid].reserve)
 
     def _row(self, pid: str) -> dict:
@@ -213,7 +225,7 @@ class Workspace:
 
     def equal_value(self, pid: str, n: int = 5) -> dict[str, list[dict]]:
         """Rostered players nearest in dynasty value: same position and other positions."""
-        me, pos = self.values.get(pid, 0.0), self.state.players[pid].pos
+        me, pos = self.values.get(pid, 0.0), self._player(pid).pos
         cands = sorted((q for t in self.state.teams.values() for q in t.players
                         if q != pid and q in self.state.players and self.values.get(q, 0) > 0),
                        key=lambda q: abs(self.values[q] - me))
@@ -241,9 +253,9 @@ class Workspace:
         return out
 
     def _labels(self, pid: str, ranks: dict[str, dict[str, int]]) -> list[str]:
-        p = self.state.players[pid]
+        p = self._player(pid)
         st = self.stats.get(pid)
-        out = ["dart"] if is_dart_throw(pid, self.state, self.values, self.pct) else []
+        out = ["dart"] if is_dart_throw(pid, self.state, self.values, self.pct, player=p) else []
         return out + kicker_labels(self.kickers.get(pid), p.team) + player_labels(
             pos=p.pos, age=p.age, depth=p.depth, trend_pct=self._trend_pct(pid),
             weekly=st.weekly if st else [], value_rank=ranks["value"].get(pid),
@@ -281,9 +293,10 @@ class Workspace:
         return rows
 
     def profile(self, pid: str) -> dict:
-        if pid not in self.state.players:
-            raise KeyError(pid)
-        p = self.state.players[pid]
+        p = self._player(pid)  # KeyError for an unknown id
+        if pid not in self.stats:  # a free agent: his season, fetched on first look
+            weeks = list(range(1, self.state.last_scored_week + 1))
+            self.stats |= season_stats(self.state, self.client, weeks, pids={pid})
         st = self.stats[pid]
         rid = self._owner(pid)
         ranks = self._ranks()
@@ -293,7 +306,7 @@ class Workspace:
         h, w = self.pct.get(pid, (None, None))
         m = self.market.get(pid, {})
         return {
-            "id": pid, "name": p.name, "pos": p.pos, "nfl_team": p.team,
+            "id": pid, "name": p.name, "pos": p.pos, "nfl_team": p.team, "free_agent": pid not in self.state.players,
             "team_id": rid, "team_name": self.state.teams[rid].name if rid else None, "mine": rid == self.my_team,
             "labels": self._labels(pid, ranks), "hurt": self._hurt(pid, rid),
             "season": {"gp": st.gp, "ppg": st.ppg, "ppg_rank": ppg_rank, "ros_ppg": self._ros(pid), "ros_rank": ros_rank,
@@ -317,7 +330,7 @@ class Workspace:
 
     def _kicking(self, pid: str) -> dict | None:
         played, left = self._kick_weeks()
-        k = kicker_profile(pid, self.state.players[pid].team, self.kickers, self.team_kicks, self.venues, played, left)
+        k = kicker_profile(pid, self._player(pid).team, self.kickers, self.team_kicks, self.venues, played, left)
         return k | {"value": self.kicker_value.get(pid)} if k else None
 
     def league_map(self) -> dict:
@@ -478,6 +491,15 @@ class Workspace:
             "value_delta": value_delta,
             "ppg_delta": ppg_delta,
         }
+
+    # ---------- Warren ----------
+    def warren(self) -> dict:
+        """Free agents worth a roster spot; built on first call, then cached until Refresh builds a new workspace."""
+        if self._warren is None:
+            from dynasty.warren import build
+
+            self._warren = build(self)
+        return self._warren
 
     # ---------- trade finder ----------
     def _base_title(self, sims: int) -> float:

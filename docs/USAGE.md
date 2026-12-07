@@ -202,6 +202,18 @@ Click a player's name to see:
   points scored instead of record, add this to `~/.abe/settings.json`:
   `"nonplayoff_order": {"<league id>": "points"}`, or set
   `DYNASTY_NONPLAYOFF_ORDER=points`.
+- **Draft lottery:** if your non-playoff picks are drawn from a hat, add the
+  slips per team (worst team first) and how far the worst teams can fall:
+
+  ```json
+  "draft_lottery": {"<league id>": {"weights": [10, 8, 6, 4, 2, 1], "floors": [3, 4, 5]}}
+  ```
+
+  Abe assumes every pick is drawn in turn, and a team still in the hat when
+  its floor pick comes up takes it. Here the worst team can't fall below #3,
+  the next below #4, the next below #5. The list must have one entry per
+  non-playoff team, or Abe ignores it. With a lottery, even the worst team's
+  pick shows a range ("likely 1.01–1.03") until the lottery is held.
 - **Picks further out** (two or more seasons) use FantasyCalc's single value
   for that year and round.
 - **Long-term judgment:** when Abe decides whether a Long-term deal helps
@@ -266,6 +278,34 @@ trade is always between you and one other team.
 **Offseason:** once the regular season is over, odds, rest-of-season
 projections and schedule call-outs show "unavailable". Win-now mode then uses
 last season's points per game, and says so.
+
+### Find bargains on the waiver wire (Warren tab)
+
+Warren is Abe's value hunter. Open the **Warren** tab to see free agents
+(players on no roster in your league) worth a roster spot. Every row says why.
+The list loads the first time you open the tab and refreshes with **Refresh**.
+
+- **Handcuffs · yours:** the backup RB (second on his NFL team's depth chart)
+  behind one of your running backs. For backs in your starting lineup, Warren
+  shows your title odds if that starter missed the rest of the season, without
+  and with the backup taking over at his takeover points.
+- **Handcuffs · around the league:** backups behind other teams' top-36 RBs,
+  with what they'd score if they took over the job (up to 10).
+- **"If he takes over"** is volume × efficiency: 85% of the starter's
+  projected touches (carries + targets) a game, times the backup's own points
+  per touch over this season and the last two, pulled toward 0.72 (what
+  fill-in backs scored per touch in 2025–26) until he has a real sample.
+- **Young WRs getting play:** WRs 25 or younger who, over their team's last 3 games (byes skipped),
+  averaged half the offense's snaps or 4 targets a game (up to 10).
+- **Dart throws:** free agents who pass the board's dart-throw rule. Players
+  Sleeper users are adding most today come first, then by value (up to 15).
+- **Kickers:** projected points a week over the playoff weeks (or the rest of
+  the season), compared with your kicker (up to 5).
+- **Suggested drop:** if your roster is full, your lowest-value player who
+  isn't in your best lineup, on taxi or on IR.
+
+Click a name to open his profile. Free agents can't be added to a trade; pick
+them up in Sleeper.
 
 ## 3. Terminal commands
 

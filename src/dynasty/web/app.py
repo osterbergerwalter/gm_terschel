@@ -119,7 +119,7 @@ def create_app(ws: Workspace | None, reload: Callable[[], Workspace] | None = No
         try:
             return _ws().profile(pid)
         except KeyError:
-            raise HTTPException(404, f"No rostered player with id {pid}")
+            raise HTTPException(404, f"No player with id {pid}")
 
     @app.get("/api/picks/{roster_id}")
     def picks(roster_id: int):
@@ -150,6 +150,10 @@ def create_app(ws: Workspace | None, reload: Callable[[], Workspace] | None = No
             return w.find_upgrades(pos, mode)
         except ValueError as e:
             raise HTTPException(400, str(e))
+
+    @app.get("/api/warren")
+    def warren():
+        return _ws().warren()
 
     @app.post("/api/refresh")
     def refresh():

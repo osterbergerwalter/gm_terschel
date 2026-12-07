@@ -8,7 +8,7 @@ import numpy as np
 
 from dynasty.league import LeagueState
 from dynasty.lineup import optimal_lineup
-from dynasty.playoffs import draft_slots, order_nonplayoff, order_playoff, seed_playoffs
+from dynasty.playoffs import Lottery, nonplayoff_slot_odds, order_nonplayoff, order_playoff, seed_playoffs
 
 N_PLAYOFF_WEEKS = 3
 DEFAULT_SD = 6.0
@@ -47,7 +47,8 @@ def _starters(state: LeagueState, rid: int, week_proj: dict[str, float]) -> list
 
 
 def simulate(state: LeagueState, proj: dict[int, dict[str, float]], sd: dict[str, float],
-             n: int = 10_000, seed: int = 2026, nonplayoff_rule: str = "record") -> dict[int, Odds]:
+             n: int = 10_000, seed: int = 2026, nonplayoff_rule: str = "record",
+             lottery: Lottery | None = None) -> dict[int, Odds]:
     """Odds per roster_id.
 
     Random draws are keyed by (seed, week, player id) over the union of players in
@@ -127,11 +128,11 @@ def simulate(state: LeagueState, proj: dict[int, dict[str, float]], sd: dict[str
         out_round |= {rids[x]: 2 for x in (c[0], r1a, c[1], r1b) if x not in (f1, f2)}
         out_round[rids[other if champ == top else top]] = 3
         rest = [r for r in rids if r not in seeds]
-        order = draft_slots(
-            order_nonplayoff(rest, dict(zip(rids, wins[i])), dict(zip(rids, pf[i])), nonplayoff_rule),
-            order_playoff(seeds, out_round, rids[champ]))
-        for r, s_ in order.items():
-            slots[col[r], s_ - 1] += 1
+        worst_first = order_nonplayoff(rest, dict(zip(rids, wins[i])), dict(zip(rids, pf[i])), nonplayoff_rule)
+        for r, row in nonplayoff_slot_odds(worst_first, lottery).items():
+            slots[col[r], :len(row)] += row
+        for k, r in enumerate(order_playoff(seeds, out_round, rids[champ])):
+            slots[col[r], len(rest) + k] += 1
 
     return {
         r: Odds(playoffs=made[col[r]] / n, title=titles[col[r]] / n, proj_ppw=proj_total[col[r]] / len(weeks),

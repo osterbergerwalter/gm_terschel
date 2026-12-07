@@ -219,14 +219,15 @@ async function openPlayer(pid) {
       <span class="num">${int(r.value)}</span>${r.mine ? `<button class="give" data-give="${esc(r.id)}">+ give</button>` : `<button data-get="${esc(r.id)}" data-team="${esc(r.team_id)}">+ get</button>`}</li>`;
   const ev = p.equal_value || { same_pos: [], other_pos: [] };
   const rank = (r) => rk(p.pos, r);
-  const action = p.mine ? `<button class="give" data-give="${esc(p.id)}">+ give</button>`
+  const action = p.free_agent ? `<span class="muted">Free agent: pick him up in Sleeper.</span>`
+    : p.mine ? `<button class="give" data-give="${esc(p.id)}">+ give</button>`
     : `<button data-get="${esc(p.id)}" data-team="${esc(p.team_id)}">+ get</button>
        <button class="ghost" data-offers="${esc(p.id)}" data-team="${esc(p.team_id)}" title="Add him to the trade and let Abe build fair offers">Find offers</button>`;
   body.innerHTML = `
     <div class="phead${teamAccent(p.nfl_team) ? " teamed" : ""}" style="${teamAccent(p.nfl_team) ? `--team:${teamAccent(p.nfl_team)}` : ""}">${head(p.id, "hs-big")}<div>
     <h2>${esc(p.name)}${hurtMark(p.hurt)}</h2>
     ${p.labels.length ? `<div class="ptags">${tags(p.labels)}</div>` : ""}
-    <div class="muted">${p.pos} · ${esc(p.nfl_team || "FA")} · ${esc(p.team_name)} · age ${num(c.age, 1)} · ${c.years_exp ?? "?"} yrs exp
+    <div class="muted">${p.pos} · ${esc(p.nfl_team || "FA")} · ${p.free_agent ? "Free agent" : esc(p.team_name)} · age ${num(c.age, 1)} · ${c.years_exp ?? "?"} yrs exp
       ${c.draft_year ? `· drafted ${c.draft_year} R${c.draft_round}` : ""}</div>
     <div style="margin-top:8px">${action}</div></div></div>
     <h4>This season</h4>
@@ -626,6 +627,7 @@ $("#refresh").addEventListener("click", async () => {
 });
 
 async function init() {
+  if (typeof resetWarren === "function") resetWarren();  // new data after Refresh or a league switch
   const status = await api("/api/setup/status");
   if (!status.ready) { showSetup(status.error); return; }
   S.meta = await api("/api/meta");

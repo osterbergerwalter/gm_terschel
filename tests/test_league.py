@@ -114,3 +114,17 @@ def test_load_bracket_failure_is_empty():
             raise DataError("couldn't reach Sleeper")
 
     assert load_bracket(LEAGUE_ID, Broken()) == []
+
+
+def test_bracket_slot_odds_with_lottery(state):
+    from dynasty.league import bracket_slot_odds
+    from dynasty.playoffs import Lottery, lottery_odds, order_nonplayoff
+    from tests.conftest import load
+
+    lot = Lottery((10, 8, 6, 4, 2, 1), (3, 4, 5))
+    odds = bracket_slot_odds(state, load("winners_bracket.json"), lottery=lot)
+    t = state.teams.values()
+    rest = [r for r in state.teams if r not in {8, 1, 9, 3, 5, 11}]
+    worst = order_nonplayoff(rest, {x.roster_id: x.wins for x in t}, {x.roster_id: x.pf for x in t})[0]
+    assert odds[worst][:6] == pytest.approx(tuple(lottery_odds(lot)[0]))
+    assert odds[5][6] == 1.0  # playoff teams unaffected
